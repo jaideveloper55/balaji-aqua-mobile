@@ -6,6 +6,7 @@ import { useRef } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -18,7 +19,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
-import { Droplet } from "../components/ui/icons";
 import { shadows } from "../lib/shadows";
 
 const loginSchema = z.object({
@@ -87,15 +87,14 @@ export default function LoginScreen() {
                 overflow: "hidden",
               }}
             >
-              {/* White logo tile with a drop icon */}
-              <View
-                style={shadows.card}
-                className="mb-4 h-20 w-20 items-center justify-center rounded-3xl bg-white"
-              >
-                <Droplet size={40} color="#0284c7" strokeWidth={2.2} />
-              </View>
-              <Text className="text-3xl font-bold text-white">Balaji Aqua</Text>
-              <Text className="mt-1 text-base text-brand-100">
+              <Image
+                source={require("../../assets/images/balaji-aqua-logo.png")}
+                resizeMode="contain"
+                accessibilityLabel="Balaji Aqua"
+                accessible
+                className="h-36 w-36 rounded-3xl bg-white"
+              />
+              <Text className="mt-3 text-base text-brand-100">
                 Water Plant ERP
               </Text>
             </LinearGradient>

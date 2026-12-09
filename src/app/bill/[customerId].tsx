@@ -1,7 +1,7 @@
 // src/app/bill/[customerId].tsx
-// This screen lives OUTSIDE (tabs), so the floating tab bar is not shown while billing.
+// Outside (tabs), so the floating tab bar is hidden while billing.
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -12,91 +12,76 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AddProductSheet } from "../../components/pos/AddProductSheet";
 import { BillSummaryBar } from "../../components/pos/BillSummaryBar";
 import { JarExchangeCard } from "../../components/pos/JarExchangeCard";
 import { ProductRow } from "../../components/pos/ProductRow";
-import { ArrowLeft } from "../../components/ui/icons";
+import { ScreenHeader } from "../../components/ui/ScreenHeader";
+import { Plus } from "../../components/ui/icons";
 import { useBillSummary } from "../../hooks/useBillSummary";
 import { IS_WATER_PLANT } from "../../lib/company";
 import { formatINR } from "../../lib/format";
 import { shadows } from "../../lib/shadows";
 import { customers } from "../../mocks/customers";
 import { priceFor, products } from "../../mocks/products";
-import { isDraftEmpty, useBillDraft } from "../stores/billDraft";
+import { useBillDraft, isDraftPristine } from "../stores/billDraft";
+import { useOrders } from "../stores/orders";
 
 export default function NewBillScreen() {
   const router = useRouter();
   const navigation = useNavigation();
-  const { customerId } = useLocalSearchParams<{ customerId: string }>();
+  const { customerId, orderId } = useLocalSearchParams<{
+    customerId: string;
+    orderId?: string;
+  }>();
   const customer = customers.find((c) => c.id === customerId);
+  const order = useOrders((s) => (orderId ? s.byId[orderId] : undefined));
 
-  // Store values and actions (actions never change, so they never cause re-renders)
   const quantities = useBillDraft((s) => s.quantities);
+  const orderedQty = useBillDraft((s) => s.orderedQty);
+  const shown = useBillDraft((s) => s.shown);
   const start = useBillDraft((s) => s.start);
   const clear = useBillDraft((s) => s.clear);
   const setQuantity = useBillDraft((s) => s.setQuantity);
+  const addProduct = useBillDraft((s) => s.addProduct);
+  const removeProduct = useBillDraft((s) => s.removeProduct);
   const setJarsGiven = useBillDraft((s) => s.setJarsGiven);
   const setJarsReturned = useBillDraft((s) => s.setJarsReturned);
   const summary = useBillSummary(customerId);
 
-  // Begin a draft for this customer (blank if it's a different customer)
-  useEffect(() => {
-    if (customerId) start(customerId);
-  }, [customerId, start]);
+  const [pickerOpen, setPickerOpen] = useState(false);
 
-  // Guard against losing a half-made bill. "beforeRemove" fires for the header
-  // back button, the Android hardware back button and the iOS swipe-back alike.
+  // Order bill: quantities are prefilled from the order. Walk-in: blank, all products shown.
+  useEffect(() => {
+    if (customerId) start({ customerId, order });
+  }, [customerId, order, start]);
+
+  // Ask before losing real changes (header back, Android back and iOS swipe-back)
   useEffect(() => {
     const unsubscribe = navigation.addListener("beforeRemove", (e) => {
-      if (isDraftEmpty()) return; // nothing to lose: leave normally
-
-      e.preventDefault(); // stop leaving, and ask first
-      Alert.alert(
-        "Discard this bill?",
-        "The items you added will be removed.",
-        [
-          { text: "Keep editing", style: "cancel" },
-          {
-            text: "Discard",
-            style: "destructive",
-            onPress: () => {
-              clear();
-              navigation.dispatch(e.data.action); // now really leave
-            },
+      if (isDraftPristine()) return;
+      e.preventDefault();
+      Alert.alert("Discard this bill?", "Your changes will be removed.", [
+        { text: "Keep editing", style: "cancel" },
+        {
+          text: "Discard",
+          style: "destructive",
+          onPress: () => {
+            clear();
+            navigation.dispatch(e.data.action);
           },
-        ]
-      );
+        },
+      ]);
     });
-    return unsubscribe; // stop listening when the screen closes
+    return unsubscribe;
   }, [navigation, clear]);
 
-  const goToPayment = () => {
-    if (summary.itemCount === 0) return;
-    router.push("/payment"); // pushing a screen on TOP does not trigger "beforeRemove"
-  };
+  const title = order ? "Deliver order" : "New bill";
 
-  // Header (shared by the normal view and the "not found" view)
-  const header = (title: string) => (
-    <View className="flex-row items-center px-4 pb-2 pt-2">
-      <Pressable
-        onPress={() => router.back()}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Go back"
-        style={shadows.card}
-        className="h-11 w-11 items-center justify-center rounded-full bg-white active:bg-slate-50"
-      >
-        <ArrowLeft size={22} color="#0f172a" />
-      </Pressable>
-      <Text className="ml-3 text-xl font-bold text-slate-900">{title}</Text>
-    </View>
-  );
-
-  // A bad link or deleted customer shows a clear message, not a blank screen
   if (!customer) {
     return (
       <SafeAreaView className="flex-1 bg-slate-100">
-        {header("New bill")}
+        <ScreenHeader title={title} onBack={() => router.back()} />
         <View className="flex-1 items-center justify-center px-8">
           <Text className="text-lg font-bold text-slate-900">
             Customer not found
@@ -109,28 +94,29 @@ export default function NewBillScreen() {
     );
   }
 
+  const rows = products.filter((p) => shown.includes(p.id));
+  const hidden = products.filter((p) => !shown.includes(p.id));
   const hasDues = customer.outstanding > 0;
 
   return (
     <SafeAreaView edges={["top"]} className="flex-1 bg-slate-100">
-      {/* iOS needs this to lift content above the keyboard. Android resizes the window itself. */}
       <KeyboardAvoidingView
         className="flex-1"
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        {header("New bill")}
+        <ScreenHeader title={title} onBack={() => router.back()} />
 
         <ScrollView
           className="flex-1"
           contentContainerClassName="px-5 pb-6 pt-2"
-          keyboardShouldPersistTaps="handled" // first tap on +/- works while the keyboard is open
+          keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
-          {/* Who is this bill for? */}
+          {/* Who is this for? */}
           <View
             style={shadows.card}
-            className="mb-5 flex-row items-center rounded-2xl bg-white p-4"
+            className="mb-4 flex-row items-center rounded-2xl bg-white p-4"
           >
             <View className="flex-1">
               <Text
@@ -157,25 +143,64 @@ export default function NewBillScreen() {
             )}
           </View>
 
+          {/* The web order this delivery fulfils */}
+          {order && (
+            <View className="mb-5 rounded-2xl border border-brand-100 bg-brand-50 p-4">
+              <Text className="text-sm font-semibold text-brand-700">
+                Web order {order.orderNo} · {order.slot}
+              </Text>
+              <Text className="mt-0.5 text-sm text-slate-600">
+                Quantities are filled from the order. Change them if you deliver
+                less or more.
+              </Text>
+              {order.note ? (
+                <Text className="mt-2 text-sm text-slate-800">
+                  Note: {order.note}
+                </Text>
+              ) : null}
+            </View>
+          )}
+
           <Text className="text-lg font-bold text-slate-900">Products</Text>
           <Text className="mb-3 mt-0.5 text-sm text-slate-500">
             Tap + or -, or tap the number to type a quantity
           </Text>
 
-          {/* 5 products: a plain map is fine. (A 2,000-row list would use FlatList.) */}
-          <View className="mb-5 gap-3">
-            {products.map((product) => (
-              <ProductRow
-                key={product.id}
-                product={product}
-                qty={quantities[product.id] ?? 0}
-                unitPrice={priceFor(customer.id, product)}
-                onChange={setQuantity}
-              />
-            ))}
+          <View className="mb-3 gap-3">
+            {rows.map((product) => {
+              const ordered = orderedQty[product.id];
+              return (
+                <ProductRow
+                  key={product.id}
+                  product={product}
+                  qty={quantities[product.id] ?? 0}
+                  unitPrice={priceFor(customer.id, product)}
+                  orderedQty={ordered}
+                  onChange={setQuantity}
+                  // Only extras he added can be removed. Ordered items stay (delivering 0 is valid).
+                  onRemove={
+                    order && ordered === undefined ? removeProduct : undefined
+                  }
+                />
+              );
+            })}
           </View>
 
-          {/* Jars only exist for WATER_PLANT companies */}
+          {/* Add something the customer asked for at the door */}
+          {hidden.length > 0 && (
+            <Pressable
+              onPress={() => setPickerOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Add a product to this bill"
+              className="mb-5 h-14 flex-row items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-600 bg-brand-50 active:bg-brand-100"
+            >
+              <Plus size={20} color="#0284c7" strokeWidth={2.6} />
+              <Text className="text-base font-semibold text-brand-700">
+                Add product
+              </Text>
+            </Pressable>
+          )}
+
           {IS_WATER_PLANT && (
             <JarExchangeCard
               jarsHeld={summary.jarsHeld}
@@ -191,9 +216,17 @@ export default function NewBillScreen() {
         <BillSummaryBar
           itemCount={summary.itemCount}
           total={summary.subtotal}
-          onContinue={goToPayment}
+          onContinue={() => summary.itemCount > 0 && router.push("/payment")}
         />
       </KeyboardAvoidingView>
+
+      <AddProductSheet
+        visible={pickerOpen}
+        customerId={customer.id}
+        candidates={hidden}
+        onAdd={addProduct}
+        onClose={() => setPickerOpen(false)}
+      />
     </SafeAreaView>
   );
 }

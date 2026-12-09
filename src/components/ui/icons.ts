@@ -1,18 +1,21 @@
 export {
   ArrowLeft,
   Banknote,
+  Check,
   ChevronRight,
   Droplet,
   Eye,
   EyeOff,
   House,
-  Minus, // NEW
+  MessageCircle,
+  Minus,
   NotebookPen,
   Phone,
   Plus,
   Receipt,
   Search,
   Smartphone,
+  Truck, // NEW
   Users,
   X,
 } from "lucide-react-native";

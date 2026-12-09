@@ -24,7 +24,7 @@ export type BillSummary = {
 
 // Money math is done in paise (whole numbers). 0.1 + 0.2 = 0.30000000000000004
 // in JavaScript, and a bill must never show that.
-const toPaise = (rupees: number) => Math.round(rupees * 100);
+export const toPaise = (rupees: number) => Math.round(rupees * 100);
 
 export function lineTotalOf(unitPrice: number, qty: number): number {
   return (toPaise(unitPrice) * qty) / 100;
@@ -79,5 +79,34 @@ export function summarize(input: Input): BillSummary {
     jarsReturned,
     jarsAfter: input.jarsHeld + jarsGiven - jarsReturned,
     jarsGivenIsAuto: input.jarsGivenOverride === null,
+  };
+}
+
+export type Settlement = {
+  payable: number; // this bill + previous due
+  received: number; // what the customer pays now (never more than payable)
+  balanceAfter: number; // what the customer will still owe afterwards
+};
+
+// The ONE formula for money owed. Screens display it; the server will repeat it.
+export function settle(
+  subtotal: number,
+  previousDue: number,
+  requestedReceived: number
+): Settlement {
+  const payablePaise = toPaise(subtotal) + toPaise(previousDue);
+  const safeRequested = Number.isFinite(requestedReceived)
+    ? requestedReceived
+    : 0;
+  // Clamp between 0 and payable: can't take a negative amount or more than is owed
+  const receivedPaise = Math.min(
+    Math.max(toPaise(safeRequested), 0),
+    payablePaise
+  );
+
+  return {
+    payable: payablePaise / 100,
+    received: receivedPaise / 100,
+    balanceAfter: (payablePaise - receivedPaise) / 100,
   };
 }

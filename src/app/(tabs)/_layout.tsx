@@ -1,6 +1,6 @@
 import { Tabs } from "expo-router";
 import { FloatingTabBar } from "../../components/ui/FloatingTabBar";
-import { House, Receipt, Users } from "../../components/ui/icons";
+import { House, Receipt, Truck, Users } from "../../components/ui/icons";
 
 export default function TabsLayout() {
   return (
@@ -28,6 +28,14 @@ export default function TabsLayout() {
         options={{
           title: "Bills",
           tabBarIcon: ({ color }) => <Receipt size={22} color={color} />,
+        }}
+      />
+
+      <Tabs.Screen
+        name="orders"
+        options={{
+          title: "Orders",
+          tabBarIcon: ({ color }) => <Truck size={22} color={color} />,
         }}
       />
     </Tabs>

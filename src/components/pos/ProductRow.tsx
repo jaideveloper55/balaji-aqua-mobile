@@ -1,6 +1,6 @@
 // src/components/pos/ProductRow.tsx
 import { memo } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { lineTotalOf } from "../../lib/bill";
 import { formatINR } from "../../lib/format";
 import type { Product } from "../../mocks/products";
@@ -9,22 +9,29 @@ import { QuantityStepper } from "./QuantityStepper";
 type Props = {
   product: Product;
   qty: number;
-  unitPrice: number; // this customer's price
+  unitPrice: number;
+  orderedQty?: number; // set when this product came from the web order
   onChange: (productId: string, qty: number) => void;
+  onRemove?: (productId: string) => void; // set only for extras he added himself
 };
 
-function ProductRowBase({ product, qty, unitPrice, onChange }: Props) {
+function ProductRowBase({
+  product,
+  qty,
+  unitPrice,
+  orderedQty,
+  onChange,
+  onRemove,
+}: Props) {
   const selected = qty > 0;
   const isSpecial = unitPrice !== product.price;
   const overStock = qty > product.stock;
   const lowStock = product.stock <= 5;
+  const changed = orderedQty !== undefined && qty !== orderedQty;
 
   return (
-    // border-2 always (white when unselected), so selecting never shifts the layout
     <View
-      className={`rounded-2xl border-2 bg-white p-3.5 ${
-        selected ? "border-brand-600" : "border-white"
-      }`}
+      className={`rounded-2xl border-2 bg-white p-3.5 ${selected ? "border-brand-600" : "border-white"}`}
     >
       <View className="flex-row items-start justify-between">
         <View className="mr-3 flex-1">
@@ -55,9 +62,16 @@ function ProductRowBase({ product, qty, unitPrice, onChange }: Props) {
               </>
             )}
           </View>
+          {orderedQty !== undefined && (
+            <Text
+              className={`mt-1 text-sm font-semibold ${changed ? "text-amber-600" : "text-slate-500"}`}
+            >
+              Ordered {orderedQty}
+              {changed ? ` · delivering ${qty}` : ""}
+            </Text>
+          )}
         </View>
 
-        {/* Line total appears once the item is on the bill */}
         {selected && (
           <Text className="text-lg font-bold text-slate-900">
             {formatINR(lineTotalOf(unitPrice, qty))}
@@ -66,19 +80,33 @@ function ProductRowBase({ product, qty, unitPrice, onChange }: Props) {
       </View>
 
       <View className="mt-3 flex-row items-center justify-between">
-        <Text
-          className={`text-sm ${
-            overStock
-              ? "font-semibold text-amber-600"
-              : lowStock
-                ? "text-amber-600"
-                : "text-slate-400"
-          }`}
-        >
-          {overStock
-            ? `Only ${product.stock} in stock`
-            : `${product.stock} in stock`}
-        </Text>
+        <View>
+          <Text
+            className={`text-sm ${
+              overStock
+                ? "font-semibold text-amber-600"
+                : lowStock
+                  ? "text-amber-600"
+                  : "text-slate-400"
+            }`}
+          >
+            {overStock
+              ? `Only ${product.stock} in stock`
+              : `${product.stock} in stock`}
+          </Text>
+          {/* An extra he added by mistake can be taken off the bill again */}
+          {onRemove && qty === 0 && (
+            <Pressable
+              onPress={() => onRemove(product.id)}
+              hitSlop={8}
+              accessibilityRole="button"
+            >
+              <Text className="mt-1 text-sm font-semibold text-red-600">
+                Remove
+              </Text>
+            </Pressable>
+          )}
+        </View>
         <QuantityStepper
           value={qty}
           label={product.name}
@@ -89,5 +117,4 @@ function ProductRowBase({ product, qty, unitPrice, onChange }: Props) {
   );
 }
 
-// memo: typing in one row must not re-render the other rows
 export const ProductRow = memo(ProductRowBase);
