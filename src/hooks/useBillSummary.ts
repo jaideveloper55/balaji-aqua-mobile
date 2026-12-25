@@ -1,28 +1,27 @@
 // src/hooks/useBillSummary.ts
-// Turns the raw draft into totals. Both the bill and payment screens use it,
-// so they can never disagree about the amount.
+// Draft -> totals, shared by the bill and payment screens
 import { useMemo } from "react";
-import { summarize } from "../lib/bill";
+import { useCustomerProducts } from "../api/customers";
+import { productsForOrder, summarize } from "../lib/bill";
 import { IS_WATER_PLANT } from "../lib/company";
-import { customers } from "../mocks/customers";
-import { useBillDraft } from "@/app/stores/billDraft";
-
+import { useBillDraft } from "../stores/billDraft";
 
 export function useBillSummary(customerId: string | null | undefined) {
-  // Select each value separately, so the screen re-renders only when it changes
+  // Select one by one, for fewer re-renders
   const quantities = useBillDraft((s) => s.quantities);
   const jarsGivenOverride = useBillDraft((s) => s.jarsGivenOverride);
   const jarsReturned = useBillDraft((s) => s.jarsReturned);
+  const order = useBillDraft((s) => s.order);
+  const { data } = useCustomerProducts(customerId);
 
   return useMemo(() => {
-    const customer = customers.find((c) => c.id === customerId);
     return summarize({
-      customerId: customerId ?? "",
+      products: productsForOrder(data?.products ?? [], order),
       quantities,
       jarsGivenOverride,
       jarsReturned,
-      jarsHeld: customer?.jarsHeld ?? 0,
+      jarsHeld: data?.customer.jarsHeld ?? 0,
       trackJars: IS_WATER_PLANT,
     });
-  }, [customerId, quantities, jarsGivenOverride, jarsReturned]);
+  }, [data, order, quantities, jarsGivenOverride, jarsReturned]);
 }

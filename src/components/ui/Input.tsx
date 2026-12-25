@@ -1,6 +1,7 @@
 // src/components/ui/Input.tsx
 import { Ref, useState } from "react";
 import { Pressable, Text, TextInput, TextInputProps, View } from "react-native";
+import { colors, inputColors } from "../../lib/colors";
 import { Eye, EyeOff } from "./icons";
 
 type InputProps = TextInputProps & {
@@ -19,12 +20,12 @@ export function Input({
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(!!secureTextEntry); // password hidden by default
 
-  // Border color shows the state: error (red), typing (blue), idle (grey)
+  // Border: red = error, blue = typing, grey = idle
   const borderColor = error
     ? "border-red-500"
     : focused
       ? "border-brand-600"
-      : "border-slate-300";
+      : "border-slate-400";
 
   return (
     <View className="mb-4">
@@ -36,8 +37,7 @@ export function Input({
         className={`h-14 flex-row items-center rounded-2xl border-2 bg-white px-4 ${borderColor}`}
       >
         <TextInput
-          // Screen readers announce "Email" instead of only the placeholder.
-          // It sits before {...rest}, so a screen can still override it.
+          // Label for screen readers; {...rest} can override it
           accessibilityLabel={label}
           {...rest}
           ref={inputRef}
@@ -50,14 +50,13 @@ export function Input({
             setFocused(false);
             rest.onBlur?.(e);
           }}
-          placeholderTextColor="#94a3b8"
-          selectionColor="#0284c7" // cursor and text-selection color = brand blue
-          // h-full: the input fills the whole 56px box, so tapping anywhere
-          // inside the field focuses it. py-0 removes Android's extra inner padding.
+          placeholderTextColor={colors.placeholder}
+          {...inputColors} // brand-blue cursor, light-blue selection
+          // h-full: tap anywhere to focus. py-0: no extra Android padding.
           className="h-full flex-1 py-0 text-base text-slate-900"
         />
 
-        {/* Show/hide eye icon, only for password fields */}
+        {/* Show/hide password */}
         {secureTextEntry && (
           <Pressable
             onPress={() => setHidden((h) => !h)}
@@ -66,16 +65,15 @@ export function Input({
             accessibilityLabel={hidden ? "Show password" : "Hide password"}
           >
             {hidden ? (
-              <Eye size={22} color="#64748b" strokeWidth={2} />
+              <Eye size={22} color={colors.muted} strokeWidth={2} />
             ) : (
-              <EyeOff size={22} color="#64748b" strokeWidth={2} />
+              <EyeOff size={22} color={colors.muted} strokeWidth={2} />
             )}
           </Pressable>
         )}
       </View>
 
-      {/* Inline error, right under the field where the user is looking.
-          The live region makes screen readers announce it when it appears. */}
+      {/* Error text, also read by screen readers */}
       {error ? (
         <Text
           accessibilityLiveRegion="polite"

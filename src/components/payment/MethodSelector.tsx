@@ -1,14 +1,17 @@
 // src/components/payment/MethodSelector.tsx
-// Three big tiles: Cash / UPI / Credit. Big because he taps them outdoors, one-handed.
+// Payment tiles: Cash, UPI, Split, Credit
 import * as Haptics from "expo-haptics";
 import type { LucideIcon } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
+import { colors } from "../../lib/colors";
 import type { PaymentMethod } from "../../types/billing";
-import { Banknote, NotebookPen, Smartphone } from "../ui/icons";
+import { Banknote, NotebookPen, Smartphone, Split } from "../ui/icons";
 
-// Full class strings only, same rule as before
+export type PaymentChoice = PaymentMethod | "SPLIT";
+
+// Full class strings only (NativeWind)
 const options: {
-  value: PaymentMethod;
+  value: PaymentChoice;
   label: string;
   hint: string;
   Icon: LucideIcon;
@@ -21,7 +24,7 @@ const options: {
     label: "Cash",
     hint: "Received",
     Icon: Banknote,
-    color: "#15803d",
+    color: colors.cash,
     on: "border-green-600 bg-green-50",
     text: "text-green-700",
   },
@@ -30,27 +33,48 @@ const options: {
     label: "UPI",
     hint: "Scan QR",
     Icon: Smartphone,
-    color: "#1d4ed8",
+    color: colors.upi,
     on: "border-blue-600 bg-blue-50",
     text: "text-blue-700",
+  },
+  {
+    value: "SPLIT",
+    label: "Split",
+    hint: "Cash + UPI",
+    Icon: Split,
+    color: colors.brand,
+    on: "border-brand-600 bg-brand-50",
+    text: "text-brand-700",
   },
   {
     value: "CREDIT",
     label: "Credit",
     hint: "Pay later",
     Icon: NotebookPen,
-    color: "#b45309",
+    color: colors.credit,
     on: "border-amber-500 bg-amber-50",
     text: "text-amber-700",
   },
 ];
 
-type Props = { value: PaymentMethod; onChange: (next: PaymentMethod) => void };
+type Props<M extends PaymentChoice> = {
+  value: M;
+  onChange: (next: M) => void;
+  methods?: readonly M[]; // which ones to offer; all of them if left out
+};
 
-export function MethodSelector({ value, onChange }: Props) {
+export function MethodSelector<M extends PaymentChoice>({
+  value,
+  onChange,
+  methods,
+}: Props<M>) {
+  const offered = options.filter(
+    (o): o is (typeof options)[number] & { value: M } =>
+      !methods || methods.includes(o.value as M)
+  );
   return (
-    <View className="flex-row gap-3">
-      {options.map(({ value: v, label, hint, Icon, color, on, text }) => {
+    <View className="flex-row gap-2">
+      {offered.map(({ value: v, label, hint, Icon, color, on, text }) => {
         const selected = v === value;
         return (
           <Pressable
@@ -64,18 +88,18 @@ export function MethodSelector({ value, onChange }: Props) {
             accessibilityRole="radio"
             accessibilityState={{ selected }}
             accessibilityLabel={`${label}, ${hint}`}
-            // border-2 always (white when off), so selecting never shifts the layout
+            // Always border-2, so the layout doesn't shift
             className={`flex-1 items-center rounded-2xl border-2 py-3.5 ${
-              selected ? on : "border-white bg-white"
+              selected ? on : "border-slate-200 bg-white active:bg-slate-50"
             }`}
           >
-            <Icon size={26} color={selected ? color : "#94a3b8"} />
+            <Icon size={26} color={selected ? color : colors.muted} />
             <Text
               className={`mt-1.5 text-base font-bold ${selected ? text : "text-slate-700"}`}
             >
               {label}
             </Text>
-            <Text className="text-xs text-slate-400">{hint}</Text>
+            <Text className="text-xs text-slate-600">{hint}</Text>
           </Pressable>
         );
       })}

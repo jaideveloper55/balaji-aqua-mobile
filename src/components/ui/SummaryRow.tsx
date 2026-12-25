@@ -1,12 +1,12 @@
 // src/components/ui/SummaryRow.tsx
-// "Label ............ ₹1,200": used on both the payment screen and the receipt.
+// Label on the left, amount on the right
 import { Text, View } from "react-native";
 
-// Full class strings only (NativeWind can't see names built at runtime)
+// Full class strings only (NativeWind)
 const tones = {
   default: "text-slate-900",
-  amber: "text-amber-600",
-  green: "text-green-600",
+  amber: "text-amber-700",
+  green: "text-green-700",
 } as const;
 
 type Props = {
@@ -25,7 +25,7 @@ export function SummaryRow({
   return (
     <View className="flex-row items-center justify-between py-1.5">
       <Text
-        className={`text-base ${bold ? "font-bold text-slate-900" : "text-slate-600"}`}
+        className={`mr-3 flex-1 text-base ${bold ? "font-bold text-slate-900" : "text-slate-600"}`}
       >
         {label}
       </Text>

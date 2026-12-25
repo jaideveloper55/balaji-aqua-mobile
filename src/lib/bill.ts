@@ -1,7 +1,7 @@
 // src/lib/bill.ts
-// ALL billing math lives here, in one pure function (no React, no state).
-// Pure = same input always gives the same output, so it is easy to test with Jest.
-import { Product, priceFor, products } from "../mocks/products";
+// All billing math. Pure functions.
+import type { Product } from "../types/catalog";
+import type { DeliveryOrder } from "../types/orders";
 
 export type BillLine = {
   product: Product;
@@ -22,16 +22,39 @@ export type BillSummary = {
   jarsGivenIsAuto: boolean;
 };
 
-// Money math is done in paise (whole numbers). 0.1 + 0.2 = 0.30000000000000004
-// in JavaScript, and a bill must never show that.
+// Work in paise to avoid 0.1 + 0.2 errors
 export const toPaise = (rupees: number) => Math.round(rupees * 100);
 
 export function lineTotalOf(unitPrice: number, qty: number): number {
   return (toPaise(unitPrice) * qty) / 100;
 }
 
+// Products for an order bill: booked price, held stock counts as available
+export function productsForOrder(
+  products: Product[],
+  order: DeliveryOrder | null
+): Product[] {
+  if (!order) return products;
+  const byId = new Map(products.map((p) => [p.id, p]));
+  for (const item of order.items) {
+    const product = byId.get(item.productId);
+    byId.set(item.productId, {
+      // Ordered, but no longer sold
+      id: item.productId,
+      name: item.name,
+      unit: item.unit.toLowerCase(),
+      price: item.unitPrice,
+      isJar: false,
+      ...product,
+      unitPrice: item.unitPrice,
+      stock: (product?.stock ?? 0) + (order.stockReserved ? item.qty : 0),
+    });
+  }
+  return [...byId.values()];
+}
+
 type Input = {
-  customerId: string;
+  products: Product[]; // at this customer's prices
   quantities: Record<string, number>; // productId -> qty
   jarsGivenOverride: number | null; // null = "follow the jar products automatically"
   jarsReturned: number;
@@ -45,11 +68,11 @@ export function summarize(input: Input): BillSummary {
   let jarQty = 0;
   let subtotalPaise = 0;
 
-  for (const product of products) {
+  for (const product of input.products) {
     const qty = input.quantities[product.id] ?? 0;
     if (qty <= 0) continue;
 
-    const unitPrice = priceFor(input.customerId, product);
+    const { unitPrice } = product;
     subtotalPaise += toPaise(unitPrice) * qty;
     itemCount += qty;
     if (product.isJar) jarQty += qty;
@@ -63,9 +86,9 @@ export function summarize(input: Input): BillSummary {
     });
   }
 
-  // Jars given follow the cans on the bill, unless the delivery boy changed it
+  // Jars follow the cans, unless he changed it
   const jarsGiven = input.trackJars ? (input.jarsGivenOverride ?? jarQty) : 0;
-  // A customer can't hand back more jars than they hold plus the ones just given
+  // Max return = jars held + jars given now
   const jarsReturned = input.trackJars
     ? Math.min(input.jarsReturned, input.jarsHeld + jarsGiven)
     : 0;
@@ -88,17 +111,19 @@ export type Settlement = {
   balanceAfter: number; // what the customer will still owe afterwards
 };
 
-// The ONE formula for money owed. Screens display it; the server will repeat it.
+// Balance formula; the server checks it again
 export function settle(
   subtotal: number,
   previousDue: number,
   requestedReceived: number
 ): Settlement {
-  const payablePaise = toPaise(subtotal) + toPaise(previousDue);
+  const owedPaise = toPaise(subtotal) + toPaise(previousDue);
+  // Below 0 = paid in advance, nothing to pay
+  const payablePaise = Math.max(owedPaise, 0);
   const safeRequested = Number.isFinite(requestedReceived)
     ? requestedReceived
     : 0;
-  // Clamp between 0 and payable: can't take a negative amount or more than is owed
+  // Keep between 0 and payable
   const receivedPaise = Math.min(
     Math.max(toPaise(safeRequested), 0),
     payablePaise
@@ -107,6 +132,6 @@ export function settle(
   return {
     payable: payablePaise / 100,
     received: receivedPaise / 100,
-    balanceAfter: (payablePaise - receivedPaise) / 100,
+    balanceAfter: (owedPaise - receivedPaise) / 100,
   };
 }

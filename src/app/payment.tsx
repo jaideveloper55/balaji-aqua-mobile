@@ -1,22 +1,33 @@
 // src/app/payment.tsx
+// Payment: cash, UPI, split or credit
+import { isAxiosError } from "axios";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
-  Platform,
   ScrollView,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useSaveBill } from "../api/bills";
+import { errorMessage } from "../api/client";
+import { queryClient } from "../api/queryClient";
 import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
-import { MethodSelector } from "../components/payment/MethodSelector";
+  MethodSelector,
+  type PaymentChoice,
+} from "../components/payment/MethodSelector";
 import { MoneyInput } from "../components/payment/MoneyInput";
-
+import {
+  EMPTY_SPLIT,
+  SplitInputs,
+  splitAmounts,
+} from "../components/payment/SplitInputs";
+import { UpiQrCard } from "../components/payment/UpiQrCard";
+import { BottomBar } from "../components/ui/BottomBar";
 import { Button } from "../components/ui/Button";
 import { Chip } from "../components/ui/Chip";
 import { ScreenHeader } from "../components/ui/ScreenHeader";
@@ -31,42 +42,81 @@ import {
   sanitizeMoneyText,
 } from "../lib/format";
 import { shadows } from "../lib/shadows";
-import { customers } from "../mocks/customers";
-import { saveBill } from "../services/billing";
-
-import { UpiQrCard } from "@/components/payment/UpiQrCard";
-import type { PaymentMethod } from "../types/billing";
-import { useBillDraft } from "./stores/billDraft";
-import { useReceipts } from "./stores/receipts";
+import type { CustomerProducts } from "../types/catalog";
+import { useBillDraft } from "../stores/billDraft";
 
 export default function PaymentScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
 
   const ensureRequestId = useBillDraft((s) => s.ensureRequestId);
   const clear = useBillDraft((s) => s.clear);
-  const addReceipt = useReceipts((s) => s.add);
+  const { mutateAsync: saveBill } = useSaveBill();
 
-  // Snapshot the customer ONCE. After a successful save we clear the draft, and
-  // the screen must not crash or flicker while it slides away.
-  const [customer] = useState(() =>
-    customers.find((c) => c.id === useBillDraft.getState().customerId)
-  );
+  // Snapshot the customer, so nothing breaks when the draft is cleared
+  const [customer] = useState(() => {
+    const { customerId } = useBillDraft.getState();
+    return queryClient.getQueryData<CustomerProducts>([
+      "customers",
+      "products",
+      customerId,
+    ])?.customer;
+  });
   const summary = useBillSummary(customer?.id);
   const previousDue = customer?.outstanding ?? 0;
 
-  const [method, setMethod] = useState<PaymentMethod>("CASH");
-  // Default: the customer pays the whole bill (the most common case)
+  const [method, setMethod] = useState<PaymentChoice>("CASH");
+  // Default: full bill
   const [receivedText, setReceivedText] = useState(() =>
     moneyToText(summary.subtotal)
   );
+  const [split, setSplit] = useState(EMPTY_SPLIT);
   const [saving, setSaving] = useState(false);
 
-  // Credit means "nothing now". Otherwise use what was typed.
-  const requested = method === "CREDIT" ? 0 : parseMoney(receivedText);
-  const s = settle(summary.subtotal, previousDue, requested);
+  // Scroll to the QR code
+  useEffect(() => {
+    if (method !== "UPI") return;
+    const timer = setTimeout(
+      () => scrollRef.current?.scrollToEnd({ animated: true }),
+      100
+    );
+    return () => clearTimeout(timer);
+  }, [method]);
 
-  // Typing: digits and one dot only, and never more than the customer owes
+  // Keep the amount box above the keyboard (cash only)
+  useEffect(() => {
+    if (method === "UPI" || method === "SPLIT") return;
+    let timer: ReturnType<typeof setTimeout>;
+    const shown = Keyboard.addListener("keyboardDidShow", () => {
+      timer = setTimeout(
+        () => scrollRef.current?.scrollToEnd({ animated: true }),
+        100
+      );
+    });
+    return () => {
+      clearTimeout(timer);
+      shown.remove();
+    };
+  }, [method]);
+
+  // Credit = 0. Never more than is owed.
+  const typed = settle(
+    summary.subtotal,
+    previousDue,
+    parseMoney(receivedText)
+  ).received;
+  const paying =
+    method === "SPLIT"
+      ? splitAmounts(split)
+      : {
+          cash: method === "CASH" ? typed : 0,
+          upi: method === "UPI" ? typed : 0,
+        };
+  const s = settle(summary.subtotal, previousDue, paying.cash + paying.upi);
+  // Part of this bill added to dues
+  const credit = settle(summary.subtotal, 0, s.received).balanceAfter;
+
+  // Digits and one dot, never more than owed
   const onAmountChange = (text: string) => {
     const clean = sanitizeMoneyText(text);
     setReceivedText(
@@ -77,7 +127,7 @@ export default function PaymentScreen() {
   const onSave = async () => {
     if (saving || !customer || summary.itemCount === 0) return;
 
-    // Cash/UPI with no amount is really credit. Make the user say so.
+    // No amount = credit, so ask the user to choose it
     if (method !== "CREDIT" && s.received <= 0) {
       Alert.alert(
         "Enter the amount received",
@@ -86,21 +136,24 @@ export default function PaymentScreen() {
       return;
     }
 
+    const { order } = useBillDraft.getState(); // null for a walk-in bill
+
     setSaving(true); // disables the button, so a second tap can't send a second request
     try {
       const receipt = await saveBill({
         clientRequestId: ensureRequestId(), // same bill = same id on every retry
         customerId: customer.id,
+        orderId: order?.id,
         items: summary.lines.map((l) => ({
           productId: l.product.id,
           qty: l.qty,
         })),
+        expectedTotal: summary.subtotal,
         jarsGiven: summary.jarsGiven,
         jarsReturned: summary.jarsReturned,
-        payment: { method, amount: s.received },
+        payment: paying,
       });
 
-      addReceipt(receipt);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       clear(); // empty draft: this also keeps the "Discard this bill?" popup quiet
       router.dismissAll(); // pop bill + payment: Back must never return to a saved bill
@@ -108,16 +161,19 @@ export default function PaymentScreen() {
         pathname: "/receipt/[billId]",
         params: { billId: receipt.id },
       });
-    } catch {
+    } catch (error) {
       setSaving(false);
       Alert.alert(
         "Couldn't save the bill",
-        "Check the network and tap Save bill again. It will not be billed twice."
+        // No answer: may be saved, safe to retry
+        isAxiosError(error) && !error.response
+          ? "Check the network and tap Save bill again. It will not be billed twice."
+          : errorMessage(error)
       );
     }
   };
 
-  // Reached without a draft (for example a stray link): explain, don't crash
+  // Opened without a draft
   if (!customer) {
     return (
       <SafeAreaView className="flex-1 bg-slate-100">
@@ -126,7 +182,7 @@ export default function PaymentScreen() {
           <Text className="text-lg font-bold text-slate-900">
             Nothing to pay
           </Text>
-          <Text className="mt-1 text-center text-base text-slate-500">
+          <Text className="mt-1 text-center text-base text-slate-600">
             Go back and start a bill from the Customers tab.
           </Text>
         </View>
@@ -138,10 +194,7 @@ export default function PaymentScreen() {
 
   return (
     <SafeAreaView edges={["top"]} className="flex-1 bg-slate-100">
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
         <ScreenHeader
           title="Payment"
           onBack={() => router.back()}
@@ -149,13 +202,14 @@ export default function PaymentScreen() {
         />
 
         <ScrollView
+          ref={scrollRef}
           className="flex-1"
           contentContainerClassName="px-5 pb-6 pt-2"
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
-          {/* What is being paid for */}
+          {/* Bill summary */}
           <View style={shadows.card} className="mb-5 rounded-2xl bg-white p-4">
             <Text
               className="text-lg font-bold text-slate-900"
@@ -190,9 +244,9 @@ export default function PaymentScreen() {
 
             {IS_WATER_PLANT &&
               (summary.jarsGiven > 0 || summary.jarsReturned > 0) && (
-                <Text className="mt-2 text-sm text-slate-500">
+                <Text className="mt-2 text-sm text-slate-600">
                   Jars: {summary.jarsGiven} given · {summary.jarsReturned}{" "}
-                  collected · customer holds {summary.jarsAfter}
+                  collected · holds {summary.jarsAfter}
                 </Text>
               )}
           </View>
@@ -201,7 +255,10 @@ export default function PaymentScreen() {
             How is the customer paying?
           </Text>
           <View className="mb-5">
-            <MethodSelector value={method} onChange={setMethod} />
+            <MethodSelector
+              value={method}
+              onChange={(next: PaymentChoice) => setMethod(next)}
+            />
           </View>
 
           {method === "CREDIT" ? (
@@ -209,10 +266,26 @@ export default function PaymentScreen() {
               <Text className="text-base font-semibold text-amber-800">
                 Nothing is collected now
               </Text>
-              <Text className="mt-1 text-sm text-amber-700">
-                {formatINR(summary.subtotal)} will be added to {customer.name}'s
-                dues.
+              <Text className="mt-1 text-sm text-amber-800">
+                {formatINR(summary.subtotal)} will be added to what{" "}
+                {customer.name} owes.
               </Text>
+            </View>
+          ) : method === "SPLIT" ? (
+            <View className="mb-5">
+              <SplitInputs
+                value={split}
+                onChange={setSplit}
+                target={summary.subtotal}
+                max={s.payable}
+              />
+              <View className="mt-3 rounded-2xl bg-white px-4 py-2">
+                <SummaryRow
+                  label="Credit (added to dues)"
+                  value={formatINR(credit)}
+                  tone={credit > 0 ? "amber" : "default"}
+                />
+              </View>
             </View>
           ) : (
             <View className="mb-5">
@@ -221,7 +294,7 @@ export default function PaymentScreen() {
                 value={receivedText}
                 onChangeText={onAmountChange}
               />
-              {/* One-tap amounts: most payments are "the full bill" */}
+              {/* Quick amounts */}
               <View className="mt-3 flex-row flex-wrap gap-2">
                 <Chip
                   label={`Full bill ${formatINR(summary.subtotal)}`}
@@ -239,25 +312,19 @@ export default function PaymentScreen() {
             </View>
           )}
 
-          {method === "UPI" && s.received > 0 && (
-            <UpiQrCard amount={s.received} />
-          )}
+          {paying.upi > 0 && <UpiQrCard amount={paying.upi} />}
         </ScrollView>
 
-        {/* Sticky bar: the live result, and the one button that saves */}
-        <View
-          style={[
-            shadows.sheet,
-            { paddingBottom: Math.max(insets.bottom, 12) },
-          ]}
-          className="flex-row items-center bg-white px-5 pt-3"
-        >
-          <View className="flex-1">
-            <Text className="text-sm text-slate-500">
+        {/* Sticky bar: result and Save */}
+        <BottomBar className="flex-row items-center">
+          <View className="mr-3 flex-1">
+            <Text className="text-sm text-slate-600">
               {owes ? "Customer will owe" : "Status"}
             </Text>
             <Text
-              className={`text-2xl font-bold ${owes ? "text-amber-600" : "text-green-600"}`}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              className={`text-2xl font-bold ${owes ? "text-amber-700" : "text-green-700"}`}
             >
               {owes ? formatINR(s.balanceAfter) : "Fully paid"}
             </Text>
@@ -265,7 +332,7 @@ export default function PaymentScreen() {
           <View className="w-44">
             <Button label="Save bill" onPress={onSave} loading={saving} />
           </View>
-        </View>
+        </BottomBar>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

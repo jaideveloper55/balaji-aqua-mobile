@@ -1,60 +1,84 @@
 // src/lib/dayStats.ts
-// All "today" maths in one place. Pure functions: easy to test with Jest.
-import type { PaymentMethod, Receipt } from "../types/billing";
+// Day totals. Pure functions.
+import type {
+  Collection,
+  PaymentMethod,
+  Receipt,
+  Today,
+} from "../types/billing";
 import { toPaise } from "./bill";
 
-export function isToday(iso: string): boolean {
-  const d = new Date(iso);
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  );
+// One row in a day's list
+export type DayEntry =
+  | { kind: "bill"; item: Receipt }
+  | { kind: "collection"; item: Collection };
+
+// Bills and collections together, newest first
+export function dayEntries({ bills, collections }: Today): DayEntry[] {
+  return [
+    ...bills.map((item) => ({ kind: "bill" as const, item })),
+    ...collections.map((item) => ({ kind: "collection" as const, item })),
+  ].sort((a, b) => b.item.createdAt.localeCompare(a.item.createdAt));
 }
 
-// Today's bills, newest first
-export function todaysReceipts(all: Receipt[]): Receipt[] {
-  return all
-    .filter((r) => isToday(r.createdAt))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+// A split bill can match cash, UPI and credit
+export function hasMethod(entry: DayEntry, method: PaymentMethod): boolean {
+  if (method !== "CREDIT")
+    return entry.item.payments.some((p) => p.method === method);
+  return entry.kind === "bill" && entry.item.received < entry.item.subtotal;
 }
 
 export type DayStats = {
-  billCount: number;
+  billCount: number; // without cancelled bills
   totalBilled: number; // value of goods sold today
   average: number;
   cash: number; // cash collected: this is what he hands over
   upi: number;
   creditGiven: number; // billed but not collected: added to customers' dues
   duesRecovered: number; // collected MORE than billed: old dues paid off
-  counts: Record<PaymentMethod, number>; // bills per method, for the filter chips
+  counts: Record<PaymentMethod, number>; // rows per method, for the filter chips
 };
 
-export function summarizeDay(receipts: Receipt[]): DayStats {
-  // Whole paise, so the sums never show 0.30000000000000004
+export function summarizeDay({ bills, collections }: Today): DayStats {
+  // Round to paise
   let billed = 0;
   let cash = 0;
   let upi = 0;
-  const counts: Record<PaymentMethod, number> = { CASH: 0, UPI: 0, CREDIT: 0 };
+  let creditGiven = 0;
+  let duesRecovered = 0;
+  const entries = dayEntries({ bills, collections });
+  const count = (method: PaymentMethod) =>
+    entries.filter((e) => hasMethod(e, method)).length;
 
-  for (const r of receipts) {
-    billed += toPaise(r.subtotal);
-    if (r.method === "CASH") cash += toPaise(r.received);
-    if (r.method === "UPI") upi += toPaise(r.received);
-    counts[r.method] += 1;
+  // Count the money even if the bill is cancelled later
+  for (const { method, amount } of entries.flatMap((e) => e.item.payments)) {
+    if (method === "CASH") cash += toPaise(amount);
+    if (method === "UPI") upi += toPaise(amount);
   }
 
-  const net = billed - cash - upi; // positive = sold on credit, negative = old dues collected
+  let billCount = 0;
+
+  for (const r of bills) {
+    const subtotal = toPaise(r.subtotal);
+    const received = toPaise(r.received);
+    if (r.cancelled) continue;
+    billCount += 1;
+    billed += subtotal;
+    // Per bill, so one customer's old dues don't hide another's credit
+    creditGiven += Math.max(subtotal - received, 0);
+    duesRecovered += Math.max(received - subtotal, 0);
+  }
+
+  for (const c of collections) duesRecovered += toPaise(c.received);
 
   return {
-    billCount: receipts.length,
+    billCount,
     totalBilled: billed / 100,
-    average: receipts.length ? Math.round(billed / 100 / receipts.length) : 0,
+    average: billCount ? Math.round(billed / 100 / billCount) : 0,
     cash: cash / 100,
     upi: upi / 100,
-    creditGiven: Math.max(net, 0) / 100,
-    duesRecovered: Math.max(-net, 0) / 100,
-    counts,
+    creditGiven: creditGiven / 100,
+    duesRecovered: duesRecovered / 100,
+    counts: { CASH: count("CASH"), UPI: count("UPI"), CREDIT: count("CREDIT") },
   };
 }

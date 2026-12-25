@@ -1,5 +1,6 @@
 // src/components/ui/ScreenHeader.tsx
 import { Pressable, Text, View } from "react-native";
+import { colors } from "../../lib/colors";
 import { shadows } from "../../lib/shadows";
 import { ArrowLeft } from "./icons";
 
@@ -15,13 +16,18 @@ export function ScreenHeader({ title, onBack, backDisabled = false }: Props) {
         accessibilityRole="button"
         accessibilityLabel="Go back"
         style={shadows.card}
-        className={`h-11 w-11 items-center justify-center rounded-full bg-white active:bg-slate-50 ${
+        className={`h-12 w-12 items-center justify-center rounded-full bg-white active:bg-slate-50 ${
           backDisabled ? "opacity-40" : ""
         }`}
       >
-        <ArrowLeft size={22} color="#0f172a" />
+        <ArrowLeft size={22} color={colors.ink} />
       </Pressable>
-      <Text className="ml-3 text-xl font-bold text-slate-900">{title}</Text>
+      <Text
+        className="ml-3 flex-1 text-xl font-bold text-slate-900"
+        numberOfLines={1}
+      >
+        {title}
+      </Text>
     </View>
   );
 }

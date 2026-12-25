@@ -1,6 +1,7 @@
 // src/components/pos/JarExchangeCard.tsx
-// WATER_PLANT only: jars are returnable, so the shop must track who holds how many.
+// Jars given and collected (WATER_PLANT only)
 import { Text, View } from "react-native";
+import { colors } from "../../lib/colors";
 import { shadows } from "../../lib/shadows";
 import { Droplet } from "../ui/icons";
 import { QuantityStepper } from "./QuantityStepper";
@@ -27,16 +28,14 @@ export function JarExchangeCard({
 
   return (
     <View style={shadows.card} className="rounded-2xl bg-white p-4">
-      <View className="mb-4 flex-row items-center justify-between">
-        <View className="flex-row items-center gap-2.5">
-          <View className="h-9 w-9 items-center justify-center rounded-xl bg-brand-50">
-            <Droplet size={20} color="#0284c7" strokeWidth={2.4} />
-          </View>
-          <Text className="text-lg font-bold text-slate-900">Jar exchange</Text>
+      <View className="mb-4 flex-row items-center">
+        <View className="h-11 w-11 items-center justify-center rounded-xl bg-brand-50">
+          <Droplet size={22} color={colors.brand} strokeWidth={2.4} />
         </View>
-        <View className="rounded-full bg-slate-100 px-3 py-1">
-          <Text className="text-xs font-semibold text-slate-600">
-            Holding {jarsHeld} now
+        <View className="ml-3 flex-1">
+          <Text className="text-lg font-bold text-slate-900">Jar exchange</Text>
+          <Text className="text-sm text-slate-600">
+            Customer holds {jarsHeld} now
           </Text>
         </View>
       </View>
@@ -47,7 +46,7 @@ export function JarExchangeCard({
             Full jars given
           </Text>
           {givenIsAuto && (
-            <Text className="text-xs text-slate-400">
+            <Text className="text-sm text-slate-600">
               Matches the cans on this bill
             </Text>
           )}
@@ -73,13 +72,13 @@ export function JarExchangeCard({
         />
       </View>
 
-      {/* The result, so nobody has to do the sum in their head */}
+      {/* Jars after this bill */}
       <View className="mt-4 flex-row items-center justify-between rounded-xl bg-brand-50 px-3.5 py-3">
         <Text className="text-sm text-slate-600">Customer will hold</Text>
         <Text className="text-base font-bold text-brand-700">
           {after} {after === 1 ? "jar" : "jars"}
           {delta !== 0 && (
-            <Text className="text-sm font-semibold text-slate-500">
+            <Text className="text-sm font-semibold text-slate-600">
               {"  "}({delta > 0 ? "+" : ""}
               {delta})
             </Text>

@@ -1,20 +1,21 @@
 // src/components/customers/CustomerRow.tsx
 import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
+import { colors } from "../../lib/colors";
 import { formatINR } from "../../lib/format";
-import type { Customer } from "../../mocks/customers";
+import type { Customer } from "../../types/catalog";
 import { Droplet, Phone } from "../ui/icons";
 
-// Full class strings only: NativeWind can't see names built at runtime.
+// Full class strings only (NativeWind)
 const avatarTones = [
-  { box: "bg-sky-100", text: "text-sky-700" },
-  { box: "bg-emerald-100", text: "text-emerald-700" },
-  { box: "bg-violet-100", text: "text-violet-700" },
-  { box: "bg-rose-100", text: "text-rose-700" },
-  { box: "bg-indigo-100", text: "text-indigo-700" },
+  { box: "bg-sky-100", text: "text-sky-800" },
+  { box: "bg-emerald-100", text: "text-emerald-800" },
+  { box: "bg-violet-100", text: "text-violet-800" },
+  { box: "bg-rose-100", text: "text-rose-800" },
+  { box: "bg-indigo-100", text: "text-indigo-800" },
 ] as const;
 
-// Same name always gives the same color, so a customer is recognisable at a glance
+// Same name = same color
 function toneFor(name: string) {
   let sum = 0;
   for (const ch of name) sum += ch.charCodeAt(0);
@@ -29,85 +30,98 @@ function initials(name: string): string {
 
 // "9876543201" -> "98765 43201"
 function formatPhone(phone: string): string {
-  return `${phone.slice(0, 5)} ${phone.slice(5)}`;
+  // Leave other formats as they are
+  return /^\d{10}$/.test(phone)
+    ? `${phone.slice(0, 5)} ${phone.slice(5)}`
+    : phone;
 }
 
 type Props = {
   customer: Customer;
   showJars: boolean; // false for BEVERAGE companies
+  showPhone: boolean; // true while searching by number, to confirm the match
   onPress: (id: string) => void;
   onCall: (phone: string) => void;
 };
 
-function CustomerRowBase({ customer, showJars, onPress, onCall }: Props) {
+function CustomerRowBase({
+  customer,
+  showJars,
+  showPhone,
+  onPress,
+  onCall,
+}: Props) {
   const tone = toneFor(customer.name);
   const hasDues = customer.outstanding > 0;
 
   return (
-    <Pressable
-      onPress={() => onPress(customer.id)}
-      accessibilityRole="button"
-      accessibilityLabel={`Start a bill for ${customer.name}`}
-      // Thin border instead of a shadow: cheap to draw on a long list
-      className="flex-row items-center rounded-2xl border border-slate-200 bg-white p-3.5 active:bg-slate-50"
-    >
-      {/* Initials avatar */}
-      <View
-        className={`h-12 w-12 items-center justify-center rounded-full ${tone.box}`}
+    // Two separate buttons, so Call never starts a bill
+    <View className="flex-row items-center overflow-hidden rounded-2xl border border-slate-200 bg-white">
+      <Pressable
+        onPress={() => onPress(customer.id)}
+        accessibilityRole="button"
+        accessibilityLabel={`Start a bill for ${customer.name}, ${
+          hasDues ? `${formatINR(customer.outstanding)} due` : "no dues"
+        }`}
+        className="flex-1 flex-row items-center py-3 pl-3.5 active:bg-slate-100"
       >
-        <Text className={`text-base font-bold ${tone.text}`}>
-          {initials(customer.name)}
-        </Text>
-      </View>
-
-      {/* Name, area and phone, plus jars held */}
-      <View className="mx-3 flex-1">
-        <Text
-          className="text-base font-semibold text-slate-900"
-          numberOfLines={1}
+        {/* Initials avatar */}
+        <View
+          className={`h-11 w-11 items-center justify-center rounded-full ${tone.box}`}
         >
-          {customer.name}
-        </Text>
-        <Text className="mt-0.5 text-sm text-slate-500" numberOfLines={1}>
-          {customer.area} · {formatPhone(customer.phone)}
-        </Text>
-        {showJars && customer.jarsHeld > 0 && (
-          <View className="mt-1.5 flex-row items-center gap-1 self-start rounded-full bg-brand-50 px-2 py-0.5">
-            <Droplet size={12} color="#0284c7" strokeWidth={2.4} />
-            <Text className="text-xs font-semibold text-brand-700">
-              {customer.jarsHeld} {customer.jarsHeld === 1 ? "jar" : "jars"}
+          <Text
+            maxFontSizeMultiplier={1.2}
+            className={`text-base font-bold ${tone.text}`}
+          >
+            {initials(customer.name)}
+          </Text>
+        </View>
+
+        {/* Full width for the name */}
+        <View className="ml-3 flex-1">
+          <Text
+            className="text-base font-semibold text-slate-900"
+            numberOfLines={2}
+          >
+            {customer.name}
+          </Text>
+          <View className="mt-0.5 flex-row items-center">
+            <Text className="shrink text-sm text-slate-600" numberOfLines={1}>
+              {showPhone ? formatPhone(customer.phone) : customer.area}
             </Text>
+            {showJars && customer.jarsHeld > 0 && (
+              <View className="ml-3 flex-row items-center gap-1">
+                <Droplet size={13} color={colors.brand} strokeWidth={2.4} />
+                <Text className="text-sm font-semibold text-brand-700">
+                  {customer.jarsHeld} {customer.jarsHeld === 1 ? "jar" : "jars"}
+                </Text>
+              </View>
+            )}
           </View>
-        )}
-      </View>
-
-      {/* Amount owed */}
-      <View className="items-end">
-        {hasDues ? (
-          <>
-            <Text className="text-base font-bold text-amber-600">
-              {formatINR(customer.outstanding)}
+          {hasDues ? (
+            <Text className="mt-1 text-base font-bold text-amber-700">
+              {formatINR(customer.outstanding)} due
             </Text>
-            <Text className="text-xs text-slate-400">Due</Text>
-          </>
-        ) : (
-          <Text className="text-sm font-semibold text-green-600">No dues</Text>
-        )}
-      </View>
+          ) : (
+            <Text className="mt-1 text-base font-semibold text-green-700">
+              No dues
+            </Text>
+          )}
+        </View>
+      </Pressable>
 
-      {/* One-tap call. It's a separate button, so it doesn't start a bill. */}
       <Pressable
         onPress={() => onCall(customer.phone)}
-        hitSlop={6}
+        hitSlop={{ top: 12, bottom: 12, right: 12 }}
         accessibilityRole="button"
         accessibilityLabel={`Call ${customer.name}`}
-        className="ml-3 h-11 w-11 items-center justify-center rounded-full bg-brand-50 active:bg-brand-100"
+        className="mx-3 h-12 w-12 items-center justify-center rounded-full bg-brand-50 active:bg-brand-100"
       >
-        <Phone size={20} color="#0284c7" />
+        <Phone size={20} color={colors.brand} />
       </Pressable>
-    </Pressable>
+    </View>
   );
 }
 
-// memo = skip re-rendering this row unless one of its props actually changed
+// memo: re-render only when props change
 export const CustomerRow = memo(CustomerRowBase);

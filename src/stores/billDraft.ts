@@ -1,15 +1,17 @@
 // src/stores/billDraft.ts
-import { Order } from "@/mocks/orders";
-import { products } from "@/mocks/products";
+import type { DeliveryOrder } from "@/types/orders";
 import * as Crypto from "expo-crypto";
 import { create } from "zustand";
 
 type Quantities = Record<string, number>;
 
+export const draftKeyOf = (customerId: string, orderId?: string) =>
+  orderId ?? `walkin:${customerId}`;
+
 type BillDraftState = {
   draftKey: string | null; // "o1" for an order, "walkin:c3" for a walk-in bill
   customerId: string | null;
-  orderId: string | null;
+  order: DeliveryOrder | null; // the order as it was when he opened it
   orderedQty: Quantities; // what the web order asked for (empty for walk-ins)
   shown: string[]; // product ids visible on the bill screen
   quantities: Quantities; // what he is delivering now
@@ -18,7 +20,11 @@ type BillDraftState = {
   jarsReturned: number;
   clientRequestId: string | null;
 
-  start: (args: { customerId: string; order?: Order }) => void;
+  start: (args: {
+    customerId: string;
+    productIds: string[]; // everything that can be sold
+    order: DeliveryOrder | null;
+  }) => void;
   addProduct: (productId: string) => void;
   removeProduct: (productId: string) => void;
   setQuantity: (productId: string, qty: number) => void;
@@ -31,7 +37,7 @@ type BillDraftState = {
 const blank = {
   draftKey: null,
   customerId: null,
-  orderId: null,
+  order: null,
   orderedQty: {} as Quantities,
   shown: [] as string[],
   quantities: {} as Quantities,
@@ -44,10 +50,9 @@ const blank = {
 export const useBillDraft = create<BillDraftState>()((set, get) => ({
   ...blank,
 
-  // Same order or same walk-in customer = keep the draft (coming back from Payment).
-  // Anything else starts fresh.
-  start: ({ customerId, order }) => {
-    const key = order ? order.id : `walkin:${customerId}`;
+  // Same order or customer = keep the draft, else start fresh
+  start: ({ customerId, productIds, order }) => {
+    const key = draftKeyOf(customerId, order?.id);
     if (get().draftKey === key) return;
 
     const ordered: Quantities = {};
@@ -57,10 +62,10 @@ export const useBillDraft = create<BillDraftState>()((set, get) => ({
       ...blank,
       draftKey: key,
       customerId,
-      orderId: order?.id ?? null,
+      order,
       orderedQty: ordered,
-      // Order bill: only ordered items (extras via "Add product"). Walk-in: all products.
-      shown: order ? Object.keys(ordered) : products.map((p) => p.id),
+      // Order: its items only. Walk-in: all products.
+      shown: order ? Object.keys(ordered) : productIds,
       quantities: { ...ordered }, // prefilled from the order
       baseline: { ...ordered },
     });
@@ -87,7 +92,7 @@ export const useBillDraft = create<BillDraftState>()((set, get) => ({
       };
     }),
 
-  // qty 0 keeps the row visible: an ordered item can be "delivered 0"
+  // Qty 0 keeps the row: "delivered 0" is valid
   setQuantity: (productId, qty) =>
     set((s) => {
       const next = { ...s.quantities };
@@ -110,8 +115,7 @@ export const useBillDraft = create<BillDraftState>()((set, get) => ({
   clear: () => set({ ...blank }),
 }));
 
-// True when there is nothing worth a "Discard?" question: the draft still equals
-// what the screen opened with. A prefilled order he never touched is NOT a loss.
+// Nothing changed, so no "Discard?" question
 export function isDraftPristine(): boolean {
   const s = useBillDraft.getState();
   const keys = new Set([

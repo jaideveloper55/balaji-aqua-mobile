@@ -1,11 +1,26 @@
 import { ActivityIndicator, Pressable, Text } from "react-native";
+import { colors } from "../../lib/colors";
+
+// Full class strings only (NativeWind)
+const variants = {
+  primary: { box: "bg-brand-600 active:bg-brand-700", text: "text-white" },
+  secondary: {
+    box: "border-2 border-slate-300 bg-white active:bg-slate-100",
+    text: "text-slate-800",
+  },
+  // For things that can't be undone
+  danger: {
+    box: "border-2 border-red-300 bg-white active:bg-red-50",
+    text: "text-red-700",
+  },
+} as const;
 
 type ButtonProps = {
   label: string;
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: "primary" | "secondary";
+  variant?: keyof typeof variants;
 };
 
 export function Button({
@@ -16,7 +31,7 @@ export function Button({
   variant = "primary",
 }: ButtonProps) {
   const isDisabled = disabled || loading;
-  const isPrimary = variant === "primary";
+  const { box, text } = variants[variant];
 
   return (
     <Pressable
@@ -24,20 +39,14 @@ export function Button({
       disabled={isDisabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: isDisabled, busy: loading }}
-      className={`h-14 flex-row items-center justify-center rounded-2xl ${
-        isPrimary
-          ? "bg-brand-600 active:bg-brand-700"
-          : "border-2 border-slate-300 bg-white active:bg-slate-100"
-      } ${isDisabled ? "opacity-50" : ""}`}
+      className={`h-14 flex-row items-center justify-center rounded-2xl ${box} ${isDisabled ? "opacity-50" : ""}`}
     >
       {loading ? (
-        <ActivityIndicator color={isPrimary ? "#fff" : "#0284c7"} />
+        <ActivityIndicator
+          color={variant === "primary" ? colors.white : colors.brand}
+        />
       ) : (
-        <Text
-          className={`text-lg font-semibold ${isPrimary ? "text-white" : "text-slate-800"}`}
-        >
-          {label}
-        </Text>
+        <Text className={`text-lg font-semibold ${text}`}>{label}</Text>
       )}
     </Pressable>
   );

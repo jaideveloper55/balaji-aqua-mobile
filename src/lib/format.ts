@@ -1,7 +1,7 @@
 // src/lib/format.ts
-// One place that decides how money looks, so every screen matches.
+// Money and number formatting
 
-// en-IN gives Indian grouping: 1,23,456 (not 123,456)
+// Indian grouping: 1,23,456
 export function formatINR(amount: number): string {
   return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 }
@@ -12,7 +12,7 @@ export function parseMoney(text: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-// Keep only digits and ONE dot, max 2 decimals: "1,2.505" -> "12.50"
+// Digits and one dot, max 2 decimals: "1,2.505" -> "12.50"
 export function sanitizeMoneyText(text: string): string {
   const cleaned = text.replace(/[^0-9.]/g, "");
   const [whole, ...decimals] = cleaned.split(".");
@@ -22,7 +22,7 @@ export function sanitizeMoneyText(text: string): string {
     : `${safeWhole}.${decimals.join("").slice(0, 2)}`;
 }
 
-// Number -> text for the input box. Zero shows an empty box.
+// Number -> input text. Zero = empty.
 export function moneyToText(amount: number): string {
   return amount > 0 ? String(amount) : "";
 }
@@ -43,3 +43,5 @@ export function formatTime(iso: string): string {
     minute: "2-digit",
   });
 }
+
+export const jarCount = (n: number) => `${n} ${n === 1 ? "jar" : "jars"}`;

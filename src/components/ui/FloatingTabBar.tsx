@@ -1,33 +1,17 @@
 import * as Haptics from "expo-haptics";
+import { LinearGradient } from "expo-linear-gradient";
 import type { Tabs } from "expo-router";
-import { useEffect, useState, type ComponentProps } from "react";
-import { Keyboard, Platform, Pressable, Text, View } from "react-native";
+import type { ComponentProps } from "react";
+import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardVisible } from "../../hooks/useKeyboardVisible";
+import { colors } from "../../lib/colors";
 import { shadows } from "../../lib/shadows";
 
 type TabBarRenderer = NonNullable<ComponentProps<typeof Tabs>["tabBar"]>;
 type BottomTabBarProps = Parameters<TabBarRenderer>[0];
 
-function useKeyboardVisible() {
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const showEvent =
-      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hideEvent =
-      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-
-    const show = Keyboard.addListener(showEvent, () => setVisible(true));
-    const hide = Keyboard.addListener(hideEvent, () => setVisible(false));
-
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-
-  return visible;
-}
+const BAR_HEIGHT = 68;
 
 export function FloatingTabBar({
   state,
@@ -39,26 +23,43 @@ export function FloatingTabBar({
 
   if (keyboardVisible) return null;
 
+  const bottom = Math.max(insets.bottom, 12) + 4;
+
   return (
     <View
       pointerEvents="box-none"
-      style={{
-        position: "absolute",
-        left: 10,
-        right: 10,
-        bottom: Math.max(insets.bottom, 12) + 4,
-      }}
+      style={{ position: "absolute", left: 0, right: 0, bottom: 0 }}
     >
+      {/* Fade the list behind the bar */}
       <View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: bottom + BAR_HEIGHT + 24,
+        }}
+      >
+        <LinearGradient
+          colors={["rgba(241,245,249,0)", colors.page]}
+          locations={[0, 0.6]}
+          style={{ flex: 1 }}
+        />
+      </View>
+
+      <View
+        accessibilityRole="tablist"
         style={[
           {
-            height: 68,
+            height: BAR_HEIGHT,
+            marginHorizontal: 12,
+            marginBottom: bottom,
+            paddingHorizontal: 6,
             flexDirection: "row",
             alignItems: "center",
-            justifyContent: "space-around",
             borderRadius: 28,
-            backgroundColor: "#ffffff",
-            paddingHorizontal: 0,
+            backgroundColor: colors.white,
           },
           shadows.floating,
         ]}
@@ -67,6 +68,7 @@ export function FloatingTabBar({
           const { options } = descriptors[route.key];
           const focused = state.index === index;
           const title = options.title ?? route.name;
+          const badge = options.tabBarBadge;
 
           const onPress = () => {
             const event = navigation.emit({
@@ -84,36 +86,80 @@ export function FloatingTabBar({
             <Pressable
               key={route.key}
               onPress={onPress}
-              accessibilityRole="button"
+              accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
-              accessibilityLabel={options.tabBarAccessibilityLabel ?? title}
-              hitSlop={6}
+              accessibilityLabel={
+                options.tabBarAccessibilityLabel ??
+                (badge ? `${title}, ${badge} pending` : title)
+              }
               style={{
-                height: 46,
-                minWidth: 50,
-                flexDirection: "row",
+                flex: 1,
+                height: BAR_HEIGHT,
                 alignItems: "center",
                 justifyContent: "center",
-                gap: 8,
-                paddingHorizontal: 14,
-                borderRadius: 23,
-                backgroundColor: focused ? "#0284c7" : "transparent",
+                gap: 3,
               }}
             >
-              {options.tabBarIcon?.({
-                focused,
-                color: focused ? "#ffffff" : "#94a3b8",
-                size: 22,
-              })}
-              {/* Label only on the active tab, with no animation */}
-              {focused && (
-                <Text
-                  numberOfLines={1}
-                  style={{ color: "#ffffff", fontSize: 14, fontWeight: "600" }}
-                >
-                  {title}
-                </Text>
-              )}
+              <View
+                style={{
+                  width: 56,
+                  height: 32,
+                  borderRadius: 16,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  // White, not transparent: Android loses the rounded corners
+                  backgroundColor: focused ? colors.brand : colors.white,
+                }}
+              >
+                {options.tabBarIcon?.({
+                  focused,
+                  color: focused ? colors.white : colors.muted,
+                  size: 22,
+                })}
+                {badge ? (
+                  <View
+                    style={{
+                      position: "absolute",
+                      top: -4,
+                      right: 4,
+                      minWidth: 20,
+                      height: 20,
+                      paddingHorizontal: 4,
+                      borderRadius: 10,
+                      borderWidth: 2,
+                      borderColor: colors.white,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: "#dc2626",
+                    }}
+                  >
+                    <Text
+                      allowFontScaling={false}
+                      style={{
+                        color: colors.white,
+                        fontSize: 11,
+                        lineHeight: 14,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {badge}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              {/* Always show labels */}
+              <Text
+                numberOfLines={1}
+                maxFontSizeMultiplier={1.2}
+                style={{
+                  color: focused ? colors.brand : colors.muted,
+                  fontSize: 12,
+                  fontWeight: focused ? "700" : "500",
+                }}
+              >
+                {title}
+              </Text>
             </Pressable>
           );
         })}

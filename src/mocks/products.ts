@@ -52,8 +52,7 @@ export const products: Product[] = [
   },
 ];
 
-// Negotiated rates: customerId -> productId -> price.
-// Later this becomes the CustomerProductPrice table on the server.
+// Customer prices: customerId -> productId -> price
 const customerPrices: Record<string, Record<string, number>> = {
   c1: { p1: 30 },
   c3: { p1: 28, p2: 18 },

@@ -1,97 +1,97 @@
 // src/app/receipt/[billId].tsx
+// Bill receipt: share or send on WhatsApp
+import { isAxiosError } from "axios";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useBill } from "../../api/bills";
 import {
-  Alert,
-  Linking,
-  Pressable,
-  ScrollView,
-  Share,
-  Text,
-  View,
-} from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
-import { Button } from "../../components/ui/Button";
+  ReceiptActions,
+  ReceiptSkeleton,
+  SavedHeader,
+} from "../../components/bills/ReceiptParts";
+import { LoadError } from "../../components/ui/LoadError";
 import { ScreenHeader } from "../../components/ui/ScreenHeader";
 import { SummaryRow } from "../../components/ui/SummaryRow";
-import { Check, MessageCircle } from "../../components/ui/icons";
 import { BUSINESS_NAME } from "../../lib/company";
 import { formatDateTime, formatINR } from "../../lib/format";
 import { buildReceiptText } from "../../lib/receiptText";
 import { shadows } from "../../lib/shadows";
+import { PAID_BY, type Receipt } from "../../types/billing";
 
-import { METHOD_LABEL } from "../../types/billing";
-import { useReceipts } from "../stores/receipts";
+// Paid status of this bill (full class strings only)
+function paymentStatus(r: Receipt) {
+  if (r.cancelled)
+    return { label: "Cancelled", box: "bg-red-100", text: "text-red-700" };
+  if (r.received >= r.subtotal)
+    return { label: "Paid", box: "bg-green-100", text: "text-green-800" };
+  if (r.received > 0)
+    return { label: "Part paid", box: "bg-amber-100", text: "text-amber-800" };
+  return { label: "On credit", box: "bg-amber-100", text: "text-amber-800" };
+}
 
 export default function ReceiptScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { billId } = useLocalSearchParams<{ billId: string }>();
-  const receipt = useReceipts((s) => s.byId[billId ?? ""]);
+  // "view" = opened from a list, not just saved
+  const { billId, mode } = useLocalSearchParams<{
+    billId: string;
+    mode?: string;
+  }>();
+  const viewing = mode === "view";
+  const { data: receipt, error, isPending, refetch } = useBill(billId);
 
-  if (!receipt) {
+  // Deleted by the office: don't show the old copy
+  const deleted = isAxiosError(error) && error.response?.status === 404;
+
+  if (!receipt || deleted) {
     return (
       <SafeAreaView className="flex-1 bg-slate-100">
         <ScreenHeader title="Receipt" onBack={() => router.back()} />
-        <View className="flex-1 items-center justify-center px-8">
-          <Text className="text-lg font-bold text-slate-900">
-            Bill not found
-          </Text>
-        </View>
+        {isPending ? (
+          <ReceiptSkeleton />
+        ) : (
+          <LoadError
+            title="Couldn't open this bill"
+            error={error}
+            onRetry={() => refetch()}
+          />
+        )}
       </SafeAreaView>
     );
   }
 
-  // wa.me opens the customer's own WhatsApp chat with the bill typed in.
-  // Nothing is sent until the delivery boy taps Send inside WhatsApp.
-  const sendWhatsApp = async () => {
-    const text = encodeURIComponent(buildReceiptText(receipt));
-    try {
-      await Linking.openURL(
-        `https://wa.me/91${receipt.customerPhone}?text=${text}`
-      );
-    } catch {
-      Alert.alert("Can't open WhatsApp", "Use the Share button instead.");
-    }
-  };
-
-  // The phone's normal share sheet (SMS, other apps)
-  const shareReceipt = () => {
-    Share.share({ message: buildReceiptText(receipt) }).catch(() => {});
-  };
-
-  const paid = receipt.received > 0;
+  const status = paymentStatus(receipt);
 
   return (
     <SafeAreaView edges={["top"]} className="flex-1 bg-slate-100">
-      <ScreenHeader title="Receipt" onBack={() => router.back()} />
+      <ScreenHeader
+        title={viewing ? `Bill ${receipt.invoiceNo}` : "Receipt"}
+        onBack={() => router.back()}
+      />
 
       <ScrollView
         className="flex-1"
         contentContainerClassName="px-5 pb-6 pt-2"
         showsVerticalScrollIndicator={false}
       >
-        {/* Success */}
-        <View className="mb-5 items-center">
-          <View className="mb-3 h-16 w-16 items-center justify-center rounded-full bg-green-100">
-            <View className="h-10 w-10 items-center justify-center rounded-full bg-green-600">
-              <Check size={24} color="#ffffff" strokeWidth={3} />
-            </View>
-          </View>
-          <Text className="text-2xl font-bold text-slate-900">Bill saved</Text>
-          <Text className="mt-0.5 text-base text-slate-500">
-            {receipt.invoiceNo}
-          </Text>
-        </View>
+        {/* Only right after saving */}
+        {!viewing && (
+          <SavedHeader title="Bill saved" subtitle={receipt.invoiceNo} />
+        )}
 
         {/* The bill */}
         <View style={shadows.card} className="rounded-2xl bg-white p-4">
-          <Text className="text-lg font-bold text-slate-900">
-            {BUSINESS_NAME}
-          </Text>
-          <Text className="mt-0.5 text-sm text-slate-500">
+          <View className="flex-row items-center justify-between">
+            <Text className="mr-3 flex-1 text-lg font-bold text-slate-900">
+              {BUSINESS_NAME}
+            </Text>
+            <View className={`rounded-full px-3 py-1 ${status.box}`}>
+              <Text className={`text-sm font-semibold ${status.text}`}>
+                {status.label}
+              </Text>
+            </View>
+          </View>
+          <Text className="mt-0.5 text-sm text-slate-600">
             {formatDateTime(receipt.createdAt)}
           </Text>
           <Text className="mt-3 text-base font-semibold text-slate-900">
@@ -100,8 +100,8 @@ export default function ReceiptScreen() {
 
           <View className="my-3 h-px bg-slate-100" />
 
-          {receipt.lines.map((line) => (
-            <View key={line.name} className="py-1.5">
+          {receipt.lines.map((line, i) => (
+            <View key={i} className="py-1.5">
               <View className="flex-row items-center justify-between">
                 <Text
                   className="mr-3 flex-1 text-base text-slate-800"
@@ -113,7 +113,7 @@ export default function ReceiptScreen() {
                   {formatINR(line.lineTotal)}
                 </Text>
               </View>
-              <Text className="text-sm text-slate-400">
+              <Text className="text-sm text-slate-600">
                 {line.qty} × {formatINR(line.unitPrice)}
               </Text>
             </View>
@@ -128,56 +128,51 @@ export default function ReceiptScreen() {
               value={formatINR(receipt.previousDue)}
             />
           )}
-          {paid && (
+          {receipt.payments.map((p) => (
             <SummaryRow
-              label={`Paid · ${METHOD_LABEL[receipt.method]}`}
-              value={formatINR(receipt.received)}
+              key={p.method}
+              label={`Paid · ${PAID_BY[p.method]}`}
+              value={formatINR(p.amount)}
               tone="green"
             />
+          ))}
+          {receipt.cancelled ? (
+            <Text className="mt-2 text-sm text-slate-600">
+              The office cancelled this bill.
+            </Text>
+          ) : (
+            <SummaryRow
+              label="Balance due"
+              value={
+                receipt.balanceAfter > 0
+                  ? formatINR(receipt.balanceAfter)
+                  : "Nothing due"
+              }
+              tone={receipt.balanceAfter > 0 ? "amber" : "green"}
+              bold
+            />
           )}
-          <SummaryRow
-            label="Balance due"
-            value={formatINR(receipt.balanceAfter)}
-            tone={receipt.balanceAfter > 0 ? "amber" : "green"}
-            bold
-          />
 
-          {receipt.jars &&
+          {!receipt.cancelled &&
+            receipt.jars &&
             (receipt.jars.given > 0 || receipt.jars.returned > 0) && (
-              <Text className="mt-2 text-sm text-slate-500">
+              <Text className="mt-2 text-sm text-slate-600">
                 Jars: {receipt.jars.given} given · {receipt.jars.returned}{" "}
-                collected · {receipt.jars.after} with customer
+                collected · holds {receipt.jars.after}
               </Text>
             )}
         </View>
       </ScrollView>
 
-      <View
-        style={[shadows.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}
-        className="bg-white px-5 pt-3"
-      >
-        <Pressable
-          onPress={sendWhatsApp}
-          accessibilityRole="button"
-          accessibilityLabel={`Send the bill to ${receipt.customerName} on WhatsApp`}
-          className="h-14 flex-row items-center justify-center gap-2 rounded-2xl bg-emerald-600 active:bg-emerald-700"
-        >
-          <MessageCircle size={22} color="#ffffff" />
-          <Text className="text-lg font-semibold text-white">
-            Send on WhatsApp
-          </Text>
-        </Pressable>
-
-        <View className="mt-3 flex-row gap-3">
-          <View className="flex-1">
-            <Button label="Share" variant="secondary" onPress={shareReceipt} />
-          </View>
-          <View className="flex-1">
-            {/* Back to the Customers list, ready for the next customer */}
-            <Button label="Done" onPress={() => router.back()} />
-          </View>
-        </View>
-      </View>
+      {/* Don't send a cancelled bill */}
+      {!receipt.cancelled && (
+        <ReceiptActions
+          customerName={receipt.customerName}
+          customerPhone={receipt.customerPhone}
+          text={buildReceiptText(receipt)}
+          onDone={viewing ? undefined : () => router.back()}
+        />
+      )}
     </SafeAreaView>
   );
 }

@@ -2,7 +2,6 @@
 import { Order, seedOrders } from "@/mocks/orders";
 import { create } from "zustand";
 
-
 type OrdersState = {
   byId: Record<string, Order>;
   markDelivered: (orderId: string, billId: string) => void;

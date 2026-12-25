@@ -1,12 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import {
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -17,26 +17,43 @@ import {
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { z } from "zod";
+import { useLogin } from "../api/auth";
+import { errorMessage } from "../api/client";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
+import { brandGradient } from "../lib/colors";
 import { shadows } from "../lib/shadows";
 
 const loginSchema = z.object({
-  // trim + lowercase so "Ravi@Gmail.com " and "ravi@gmail.com" are the same login
+  // Ignore spaces and capitals in the email
   email: z
     .string()
     .trim()
     .toLowerCase()
-    .pipe(z.email("Enter a valid email address")),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+    .min(1, "Enter your email")
+    .pipe(z.email("Check the email address, for example name@gmail.com")),
+  password: z
+    .string()
+    .min(1, "Enter your password")
+    .min(8, "Password must be at least 8 characters"),
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
 
 export default function LoginScreen() {
-  const router = useRouter();
   const insets = useSafeAreaInsets();
   const passwordRef = useRef<TextInput>(null);
+  // Shrink the header while a field is in use. Keyboard events miss vivo's secure keyboard.
+  const [typing, setTyping] = useState(false);
+  const startTyping = () => setTyping(Platform.OS !== "web");
+  useEffect(() => {
+    const hidden = Keyboard.addListener("keyboardDidHide", () => {
+      // Grow back only when no field is in use
+      if (!TextInput.State.currentlyFocusedInput()) setTyping(false);
+    });
+    return () => hidden.remove();
+  }, []);
+  const logoSize = typing ? 56 : 144;
 
   const {
     control,
@@ -48,25 +65,19 @@ export default function LoginScreen() {
     mode: "onTouched",
   });
 
-  const onSubmit = async (_data: LoginForm) => {
-    try {
-      // TODO (after backend Module 3): POST /api/v1/auth/login, save tokens securely.
-      await new Promise((resolve) => setTimeout(resolve, 1000)); // fake network delay
-      // replace (not push): Back must not return to the login screen
-      router.replace("/home");
-    } catch {
-      Alert.alert("Login failed", "Please check your details and try again.");
-    }
-  };
+  const login = useLogin();
+  // The root layout opens Home by itself
+  const onSubmit = (data: LoginForm) =>
+    login
+      .mutateAsync(data)
+      .catch((error) => Alert.alert("Couldn't sign in", errorMessage(error)));
 
   return (
     <View className="flex-1 bg-brand-600">
       <StatusBar style="light" />
 
-      <KeyboardAvoidingView
-        className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      {/* Android needs "padding" too, or the password is covered */}
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
         <ScrollView
           contentContainerClassName="flex-grow"
           keyboardShouldPersistTaps="handled"
@@ -75,14 +86,14 @@ export default function LoginScreen() {
           overScrollMode="never"
         >
           <Animated.View entering={FadeIn.duration(250)} className="flex-1">
-            {/* ---------- Brand header ---------- */}
+            {/* Brand header */}
             <LinearGradient
-              colors={["#0ea5e9", "#0369a1"]}
+              colors={brandGradient}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={{
-                paddingTop: insets.top + 36,
-                paddingBottom: 72, // extra room: the white sheet overlaps the bottom 32px
+                paddingTop: insets.top + (typing ? 8 : 36),
+                paddingBottom: typing ? 44 : 72, // extra room: the white sheet overlaps the bottom 32px
                 alignItems: "center",
                 overflow: "hidden",
               }}
@@ -92,28 +103,40 @@ export default function LoginScreen() {
                 resizeMode="contain"
                 accessibilityLabel="Balaji Aqua"
                 accessible
-                className="h-36 w-36 rounded-3xl bg-white"
+                // Style, not a class: the class fails on web
+                style={{
+                  width: logoSize,
+                  height: logoSize,
+                  borderRadius: logoSize / 6,
+                }}
+                className="bg-white"
               />
-              <Text className="mt-3 text-base text-brand-100">
-                Water Plant ERP
-              </Text>
+              {!typing && (
+                <Text className="mt-3 text-base text-brand-100">
+                  Water Plant ERP
+                </Text>
+              )}
             </LinearGradient>
 
-            {/* ---------- White sheet with the form ---------- */}
-            {/* -mt-8 pulls the sheet up over the gradient. flex-1 makes it fill the rest of the screen. */}
+            {/* White sheet with the form */}
+            {/* -mt-8 pulls it over the gradient */}
             <View
               style={[
                 shadows.sheet,
                 { paddingBottom: Math.max(insets.bottom, 16) + 16 },
               ]}
-              className="-mt-8 flex-1 rounded-t-[32px] bg-white px-6 pt-8"
+              className={`-mt-8 flex-1 rounded-t-[32px] bg-white px-6 ${typing ? "pt-6" : "pt-8"}`}
             >
               <Text className="text-2xl font-bold text-slate-900">
                 Welcome back
               </Text>
-              <Text className="mb-6 mt-1 text-base text-slate-500">
-                Sign in to start billing
-              </Text>
+              {typing ? (
+                <View className="h-3" />
+              ) : (
+                <Text className="mb-6 mt-1 text-base text-slate-600">
+                  Sign in to start billing
+                </Text>
+              )}
 
               <Controller
                 control={control}
@@ -132,6 +155,7 @@ export default function LoginScreen() {
                     onSubmitEditing={() => passwordRef.current?.focus()}
                     value={value}
                     onChangeText={onChange}
+                    onFocus={startTyping}
                     onBlur={onBlur}
                     error={errors.email?.message}
                   />
@@ -153,6 +177,7 @@ export default function LoginScreen() {
                     onSubmitEditing={handleSubmit(onSubmit)}
                     value={value}
                     onChangeText={onChange}
+                    onFocus={startTyping}
                     onBlur={onBlur}
                     error={errors.password?.message}
                   />
@@ -167,14 +192,14 @@ export default function LoginScreen() {
                 />
               </View>
 
-              {/* Accounts are created by the owner, so this is the honest answer to "forgot password" */}
-              <Text className="mt-5 text-center text-sm text-slate-500">
-                Forgot your password? Ask your admin to reset it.
+              {/* The owner creates accounts */}
+              <Text className="mt-5 text-center text-sm text-slate-600">
+                Forgot password? Ask your admin to reset it.
               </Text>
 
-              {/* mt-auto pushes the footer to the bottom on tall phones */}
+              {/* Footer at the bottom */}
               <View className="mt-auto items-center pt-8">
-                <Text className="text-sm text-slate-400">
+                <Text className="text-sm text-slate-500">
                   Balaji Aqua · v1.0.0
                 </Text>
               </View>

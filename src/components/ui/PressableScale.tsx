@@ -1,6 +1,5 @@
 // src/components/ui/PressableScale.tsx
-// A Pressable that shrinks slightly while pressed, then springs back.
-// This is the "it feels alive" effect: the UI reacts under your finger.
+// Pressable that shrinks a little when pressed
 import { ReactNode } from "react";
 import { Pressable, PressableProps, StyleProp, ViewStyle } from "react-native";
 import Animated, {
@@ -23,8 +22,7 @@ export function PressableScale({
   scaleTo = 0.96,
   ...rest
 }: Props) {
-  // A shared value lives on the UI thread, so the animation stays smooth
-  // even when the JS thread is busy (important on cheap Android phones).
+  // Runs on the UI thread, smooth on cheap phones
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],

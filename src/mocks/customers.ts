@@ -1,6 +1,5 @@
 // src/mocks/customers.ts
-// FAKE data until the backend Customers module exists. The shape below is what
-// the API will return, so the screen barely changes when we connect it.
+// Sample data, not used by the app now
 export type Customer = {
   id: string;
   name: string;

@@ -1,7 +1,7 @@
 // src/components/payment/UpiQrCard.tsx
 import { Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
-import { UPI_ID } from "../../lib/company";
+import { UPI } from "../../lib/company";
 import { formatINR } from "../../lib/format";
 import { shadows } from "../../lib/shadows";
 import { buildUpiUri } from "../../lib/upi";
@@ -19,16 +19,20 @@ export function UpiQrCard({ amount }: { amount: number }) {
         {formatINR(amount)}
       </Text>
 
-      {/* The white padding is the "quiet zone" a QR needs, or scanners can't read it */}
+      {/* White border: scanners need it */}
       <View className="rounded-2xl border border-slate-200 bg-white p-3">
         <QRCode value={buildUpiUri(amount)} size={200} />
       </View>
 
-      <Text className="mt-3 text-sm text-slate-500">{UPI_ID}</Text>
+      {/* Name shown in the customer's UPI app */}
+      <Text className="mt-3 text-base font-semibold text-slate-900">
+        {UPI.name}
+      </Text>
+      <Text className="text-sm text-slate-600">{UPI.id}</Text>
 
       <View className="mt-4 rounded-xl bg-amber-50 px-3.5 py-3">
         <Text className="text-sm text-amber-800">
-          Tap Save bill only after the money shows in your UPI app. This app
+          Save only after the money shows in your UPI app. This app
           cannot see your bank.
         </Text>
       </View>

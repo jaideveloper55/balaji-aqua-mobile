@@ -1,7 +1,5 @@
 // src/lib/shadows.ts
-// One place for all shadow styles, so depth is consistent across the app.
-// iOS uses shadowColor/Opacity/Radius/Offset. Android uses `elevation`,
-// and on Android 9+ it also reads shadowColor, so the shadow can be tinted.
+// Shadow styles. iOS uses shadow*, Android uses elevation.
 import { ViewStyle } from "react-native";
 
 const make = (

@@ -39,7 +39,10 @@ function makeBill(
   const subtotal =
     lines.reduce((sum, l) => sum + toPaise(l.lineTotal), 0) / 100;
   const requested = method === "CREDIT" ? 0 : paid === "full" ? subtotal : paid;
-  const s = settle(subtotal, customer.outstanding, requested);
+  // Dues before this bill, so receipt and list agree
+  const unpaidPaise = toPaise(subtotal) - toPaise(requested);
+  const previousDue = (toPaise(customer.outstanding) - unpaidPaise) / 100;
+  const s = settle(subtotal, previousDue, requested);
 
   const jarsGiven = items.reduce(
     (sum, [productId, qty]) =>
@@ -52,13 +55,16 @@ function makeBill(
     id: invoiceNo,
     invoiceNo,
     createdAt: at(hour, minute),
+    createdByName: "Mock User",
+    cancelled: false,
     customerId,
     customerName: customer.name,
     customerPhone: customer.phone,
     lines,
     subtotal,
-    previousDue: customer.outstanding,
-    method,
+    previousDue,
+    payments:
+      method === "CREDIT" ? [] : [{ method, amount: s.received }],
     received: s.received,
     balanceAfter: s.balanceAfter,
     jars: IS_WATER_PLANT
