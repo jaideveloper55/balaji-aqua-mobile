@@ -25,7 +25,10 @@ export const todayUpdatedAt = () =>
   queryClient.getQueryState(TODAY)?.dataUpdatedAt;
 
 // Update today's list now, even if the network drops
-export function addToToday<K extends keyof Today>(list: K, item: Today[K][number]) {
+export function addToToday<K extends keyof Today>(
+  list: K,
+  item: Today[K][number]
+) {
   queryClient.setQueryData<Today>(
     TODAY,
     (today) =>
@@ -38,7 +41,7 @@ export function addToToday<K extends keyof Today>(list: K, item: Today[K][number
 
 // Also after an error: prices, stock or dues may have changed
 export function refreshAfterSave() {
-  for (const key of [TODAY, ["customers"], ["delivery-orders"]]) {
+  for (const key of [TODAY, ["customers"], ["products"], ["delivery-orders"]]) {
     queryClient.invalidateQueries({ queryKey: key });
   }
 }

@@ -20,16 +20,21 @@ export const PAID_BY: Record<Payment["method"], string> = {
   CARD: "Card",
 };
 
+// A customer without an account. Always pays in full.
+export type WalkIn = { name: string; phone?: string };
+
 // Sent to save a bill. The server sets prices; expectedTotal is only checked.
 export type CreateBillRequest = {
   clientRequestId: string; // unique per bill; the server uses it to reject duplicates
-  customerId: string;
+  customerId?: string; // left out for a walk-in
+  walkIn?: WalkIn;
   orderId?: string;
   items: { productId: string; qty: number }[];
   expectedTotal: number;
   jarsGiven: number;
   jarsReturned: number;
   payment: SplitPayment;
+  dueDate?: string; // "YYYY-MM-DD", only with credit
 };
 
 export type ReceiptLine = {
@@ -47,15 +52,16 @@ export type Receipt = {
   createdAt: string; // ISO date-time
   createdByName: string;
   cancelled: boolean; // by the office, on the web
-  customerId: string;
+  customerId: string | null; // null = walk-in
   customerName: string;
-  customerPhone: string;
+  customerPhone: string; // may be empty for a walk-in
   lines: ReceiptLine[];
   subtotal: number;
   previousDue: number;
   payments: Payment[]; // none = credit
   received: number;
   balanceAfter: number;
+  dueDate?: string | null; // "YYYY-MM-DD" for the part on credit
   jars: { given: number; returned: number; after: number } | null; // null for BEVERAGE
 };
 

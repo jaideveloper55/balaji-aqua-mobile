@@ -59,12 +59,13 @@ export function ReceiptActions({
   text,
   onDone,
 }: ActionsProps) {
-  // Opens the customer's WhatsApp chat with the receipt typed in
+  // Opens the customer's chat. Without a phone, WhatsApp asks who to send it to.
   const sendWhatsApp = async () => {
     const phone = customerPhone.replace(/\D/g, "").slice(-10);
+    const to = phone ? `91${phone}` : "";
     try {
       await Linking.openURL(
-        `https://wa.me/91${phone}?text=${encodeURIComponent(text)}`
+        `https://wa.me/${to}?text=${encodeURIComponent(text)}`
       );
     } catch {
       Alert.alert("Can't open WhatsApp", "Use the Share button instead.");

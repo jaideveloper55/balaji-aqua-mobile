@@ -1,5 +1,5 @@
 // src/types/catalog.ts
-// What the /mobile/customers routes send.
+// What the products routes send.
 export type Customer = {
   id: string;
   name: string;
@@ -17,14 +17,6 @@ export type Product = {
   unitPrice: number; // THIS customer's price
   stock: number; // what can be sold now
   isJar: boolean; // a returnable jar goes with it
-};
-
-export type CustomerFilter = "all" | "dues" | "jars";
-
-export type CustomerPage = {
-  data: Customer[];
-  pagination: { page: number; totalPages: number };
-  counts: Record<CustomerFilter, number>;
 };
 
 export type CustomerProducts = { customer: Customer; products: Product[] };

@@ -7,6 +7,7 @@ import {
   type Receipt,
 } from "../types/billing";
 import { BUSINESS_NAME } from "./company";
+import { formatDay } from "./dueDate";
 import { formatDateTime, formatINR, jarCount } from "./format";
 
 const paidLines = (payments: Payment[]) =>
@@ -34,6 +35,8 @@ export function buildReceiptText(r: Receipt): string {
       ? `*Balance due: ${formatINR(r.balanceAfter)}*`
       : "*Fully paid. Thank you!*"
   );
+  if (r.dueDate && r.balanceAfter > 0)
+    out.push(`Please pay by: ${formatDay(r.dueDate)}`);
 
   if (r.jars && (r.jars.given > 0 || r.jars.returned > 0)) {
     out.push(

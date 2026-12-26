@@ -45,3 +45,16 @@ export function formatTime(iso: string): string {
 }
 
 export const jarCount = (n: number) => `${n} ${n === 1 ? "jar" : "jars"}`;
+
+// Digits only, without +91 or a leading 0: "+91 98765 43210" -> "9876543210"
+export function sanitizePhone(text: string): string {
+  const digits = text
+    .replace(/^\s*\+91/, "")
+    .replace(/\D/g, "")
+    .replace(/^0+/, "");
+  // "91..." typed without the +: only a full 12 digits show it was the country code
+  if (digits.startsWith("91") && digits.length > 10) {
+    return digits.length >= 12 ? digits.slice(2, 12) : digits;
+  }
+  return digits.slice(0, 10);
+}

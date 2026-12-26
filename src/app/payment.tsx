@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useSaveBill } from "../api/bills";
 import { errorMessage } from "../api/client";
 import { queryClient } from "../api/queryClient";
+import { DueDateCard } from "../components/payment/DueDateCard";
 import {
   MethodSelector,
   type PaymentChoice,
@@ -35,6 +36,7 @@ import { SummaryRow } from "../components/ui/SummaryRow";
 import { useBillSummary } from "../hooks/useBillSummary";
 import { settle } from "../lib/bill";
 import { IS_WATER_PLANT } from "../lib/company";
+import { defaultDue, formatShortDay } from "../lib/dueDate";
 import {
   formatINR,
   moneyToText,
@@ -43,18 +45,28 @@ import {
 } from "../lib/format";
 import { shadows } from "../lib/shadows";
 import type { CustomerProducts } from "../types/catalog";
-import { useBillDraft } from "../stores/billDraft";
+import { useBillDraft, WALK_IN_KEY } from "../stores/billDraft";
+
+// A walk-in has no account, so no credit
+const WALK_IN_METHODS = ["CASH", "UPI", "SPLIT"] as const;
 
 export default function PaymentScreen() {
   const router = useRouter();
   const scrollRef = useRef<ScrollView>(null);
+  const amountY = useRef(0); // where the amount box is
 
   const ensureRequestId = useBillDraft((s) => s.ensureRequestId);
   const clear = useBillDraft((s) => s.clear);
   const { mutateAsync: saveBill } = useSaveBill();
 
   // Snapshot the customer, so nothing breaks when the draft is cleared
-  const [customer] = useState(() => {
+  const [walkIn] = useState(() => {
+    const { draftKey, walkIn: typedIn } = useBillDraft.getState();
+    return draftKey === WALK_IN_KEY
+      ? { name: typedIn.name.trim(), phone: typedIn.phone || undefined }
+      : null;
+  });
+  const [account] = useState(() => {
     const { customerId } = useBillDraft.getState();
     return queryClient.getQueryData<CustomerProducts>([
       "customers",
@@ -62,8 +74,9 @@ export default function PaymentScreen() {
       customerId,
     ])?.customer;
   });
-  const summary = useBillSummary(customer?.id);
-  const previousDue = customer?.outstanding ?? 0;
+  const summary = useBillSummary(account?.id);
+  const customer = walkIn ?? account;
+  const previousDue = account?.outstanding ?? 0;
 
   const [method, setMethod] = useState<PaymentChoice>("CASH");
   // Default: full bill
@@ -71,6 +84,7 @@ export default function PaymentScreen() {
     moneyToText(summary.subtotal)
   );
   const [split, setSplit] = useState(EMPTY_SPLIT);
+  const [due, setDue] = useState(defaultDue);
   const [saving, setSaving] = useState(false);
 
   // Scroll to the QR code
@@ -89,7 +103,11 @@ export default function PaymentScreen() {
     let timer: ReturnType<typeof setTimeout>;
     const shown = Keyboard.addListener("keyboardDidShow", () => {
       timer = setTimeout(
-        () => scrollRef.current?.scrollToEnd({ animated: true }),
+        () =>
+          scrollRef.current?.scrollTo({
+            y: amountY.current - 12,
+            animated: true,
+          }),
         100
       );
     });
@@ -100,11 +118,9 @@ export default function PaymentScreen() {
   }, [method]);
 
   // Credit = 0. Never more than is owed.
-  const typed = settle(
-    summary.subtotal,
-    previousDue,
-    parseMoney(receivedText)
-  ).received;
+  const typed = walkIn
+    ? summary.subtotal // always the full bill
+    : settle(summary.subtotal, previousDue, parseMoney(receivedText)).received;
   const paying =
     method === "SPLIT"
       ? splitAmounts(split)
@@ -115,6 +131,9 @@ export default function PaymentScreen() {
   const s = settle(summary.subtotal, previousDue, paying.cash + paying.upi);
   // Part of this bill added to dues
   const credit = settle(summary.subtotal, 0, s.received).balanceAfter;
+
+  // An advance may already cover the credit
+  const onCredit = !walkIn && credit > 0 && s.balanceAfter > 0;
 
   // Digits and one dot, never more than owed
   const onAmountChange = (text: string) => {
@@ -127,6 +146,14 @@ export default function PaymentScreen() {
   const onSave = async () => {
     if (saving || !customer || summary.itemCount === 0) return;
 
+    if (walkIn && s.balanceAfter > 0) {
+      Alert.alert(
+        `Collect ${formatINR(s.balanceAfter)} more`,
+        "A walk-in bill must be fully paid. Enter the rest as cash or UPI."
+      );
+      return;
+    }
+
     // No amount = credit, so ask the user to choose it
     if (method !== "CREDIT" && s.received <= 0) {
       Alert.alert(
@@ -136,13 +163,13 @@ export default function PaymentScreen() {
       return;
     }
 
-    const { order } = useBillDraft.getState(); // null for a walk-in bill
+    const { order } = useBillDraft.getState(); // null without an order
 
     setSaving(true); // disables the button, so a second tap can't send a second request
     try {
       const receipt = await saveBill({
         clientRequestId: ensureRequestId(), // same bill = same id on every retry
-        customerId: customer.id,
+        ...(walkIn ? { walkIn } : { customerId: account?.id }),
         orderId: order?.id,
         items: summary.lines.map((l) => ({
           productId: l.product.id,
@@ -152,6 +179,7 @@ export default function PaymentScreen() {
         jarsGiven: summary.jarsGiven,
         jarsReturned: summary.jarsReturned,
         payment: paying,
+        dueDate: onCredit ? due.day : undefined,
       });
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -183,7 +211,7 @@ export default function PaymentScreen() {
             Nothing to pay
           </Text>
           <Text className="mt-1 text-center text-base text-slate-600">
-            Go back and start a bill from the Customers tab.
+            Go back and start a new bill.
           </Text>
         </View>
       </SafeAreaView>
@@ -258,6 +286,7 @@ export default function PaymentScreen() {
             <MethodSelector
               value={method}
               onChange={(next: PaymentChoice) => setMethod(next)}
+              methods={walkIn ? WALK_IN_METHODS : undefined}
             />
           </View>
 
@@ -281,14 +310,30 @@ export default function PaymentScreen() {
               />
               <View className="mt-3 rounded-2xl bg-white px-4 py-2">
                 <SummaryRow
-                  label="Credit (added to dues)"
+                  label={walkIn ? "Still to collect" : "Credit (added to dues)"}
                   value={formatINR(credit)}
                   tone={credit > 0 ? "amber" : "default"}
                 />
               </View>
             </View>
+          ) : walkIn ? (
+            method === "CASH" && (
+              <View className="rounded-2xl bg-green-50 p-4">
+                <Text className="text-base text-green-800">
+                  Collect in cash
+                </Text>
+                <Text className="mt-0.5 text-3xl font-bold text-green-800">
+                  {formatINR(summary.subtotal)}
+                </Text>
+              </View>
+            )
           ) : (
-            <View className="mb-5">
+            <View
+              className="mb-5"
+              onLayout={(e) => {
+                amountY.current = e.nativeEvent.layout.y;
+              }}
+            >
               <MoneyInput
                 label="Amount received"
                 value={receivedText}
@@ -312,6 +357,8 @@ export default function PaymentScreen() {
             </View>
           )}
 
+          {onCredit && <DueDateCard value={due} onChange={setDue} />}
+
           {paying.upi > 0 && <UpiQrCard amount={paying.upi} />}
         </ScrollView>
 
@@ -319,7 +366,13 @@ export default function PaymentScreen() {
         <BottomBar className="flex-row items-center">
           <View className="mr-3 flex-1">
             <Text className="text-sm text-slate-600">
-              {owes ? "Customer will owe" : "Status"}
+              {owes
+                ? walkIn
+                  ? "Still to collect"
+                  : onCredit
+                    ? `Owes, pay by ${formatShortDay(due.day)}`
+                    : "Customer will owe"
+                : "Status"}
             </Text>
             <Text
               numberOfLines={1}

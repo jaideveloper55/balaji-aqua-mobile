@@ -1,6 +1,6 @@
 // src/app/bill/[customerId].tsx
-// New bill: products and jars
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+// Deliver an order: products and jars
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
@@ -22,20 +22,16 @@ import { LoadError } from "../../components/ui/LoadError";
 import { ScreenHeader } from "../../components/ui/ScreenHeader";
 import { ChevronRight, HandCoins, Plus } from "../../components/ui/icons";
 import { useBillSummary } from "../../hooks/useBillSummary";
+import { useDiscardGuard } from "../../hooks/useDiscardGuard";
 import { IS_WATER_PLANT } from "../../lib/company";
 import { productsForOrder } from "../../lib/bill";
 import { colors } from "../../lib/colors";
 import { formatINR } from "../../lib/format";
 import { shadows } from "../../lib/shadows";
-import {
-  draftKeyOf,
-  isDraftPristine,
-  useBillDraft,
-} from "../../stores/billDraft";
+import { draftKeyOf, useBillDraft } from "../../stores/billDraft";
 
 export default function NewBillScreen() {
   const router = useRouter();
-  const navigation = useNavigation();
   const { customerId, orderId } = useLocalSearchParams<{
     customerId: string;
     orderId?: string;
@@ -52,7 +48,6 @@ export default function NewBillScreen() {
   const orderedQty = useBillDraft((s) => s.orderedQty);
   const shown = useBillDraft((s) => s.shown);
   const start = useBillDraft((s) => s.start);
-  const clear = useBillDraft((s) => s.clear);
   const setQuantity = useBillDraft((s) => s.setQuantity);
   const addProduct = useBillDraft((s) => s.addProduct);
   const removeProduct = useBillDraft((s) => s.removeProduct);
@@ -61,12 +56,9 @@ export default function NewBillScreen() {
   const summary = useBillSummary(customerId);
 
   const [pickerOpen, setPickerOpen] = useState(false);
-  // The "go back" waiting for the discard answer
-  const [leaving, setLeaving] = useState<
-    Parameters<typeof navigation.dispatch>[0] | null
-  >(null);
+  const guard = useDiscardGuard();
 
-  // Fill the draft once per visit: order = its items, walk-in = blank
+  // Fill the draft once per visit: order = its items, else blank
   const started = useRef(false);
   useEffect(() => {
     if (started.current || !customerId || !data) return;
@@ -78,23 +70,6 @@ export default function NewBillScreen() {
       order: openOrder ?? null,
     });
   }, [customerId, orderId, openOrder, data, start]);
-
-  // Ask before losing changes
-  useEffect(() => {
-    const unsubscribe = navigation.addListener("beforeRemove", (e) => {
-      if (isDraftPristine()) return;
-      e.preventDefault();
-      setLeaving(e.data.action);
-    });
-    return unsubscribe;
-  }, [navigation]);
-
-  const discard = () => {
-    if (!leaving) return;
-    setLeaving(null);
-    clear(); // an empty draft lets the screen close without asking again
-    navigation.dispatch(leaving);
-  };
 
   const title = orderId ? "Deliver order" : "New bill";
 
@@ -109,7 +84,9 @@ export default function NewBillScreen() {
         {loadError ? (
           <LoadError
             title={
-              orderId ? "Couldn't open this order" : "Couldn't open this customer"
+              orderId
+                ? "Couldn't open this order"
+                : "Couldn't open this customer"
             }
             error={loadError}
             onRetry={() => {
@@ -182,9 +159,8 @@ export default function NewBillScreen() {
             )}
           </View>
 
-          {/* No sale: collect dues or jars */}
-          {!orderId &&
-            summary.itemCount === 0 &&
+          {/* No sale (all set to 0): collect dues or jars */}
+          {summary.itemCount === 0 &&
             (hasDues || (IS_WATER_PLANT && customer.jarsHeld > 0)) && (
               <Pressable
                 onPress={() =>
@@ -295,13 +271,13 @@ export default function NewBillScreen() {
       />
 
       <ConfirmDialog
-        visible={leaving !== null}
+        visible={guard.asking}
         title="Discard this bill?"
         message={`Everything you entered for ${customer.name} will be removed.`}
         cancelLabel="Keep editing"
         confirmLabel="Discard bill"
-        onCancel={() => setLeaving(null)}
-        onConfirm={discard}
+        onCancel={guard.stay}
+        onConfirm={guard.discard}
       />
     </SafeAreaView>
   );

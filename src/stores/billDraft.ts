@@ -1,18 +1,22 @@
 // src/stores/billDraft.ts
 import type { DeliveryOrder } from "@/types/orders";
+import type { WalkIn } from "@/types/billing";
 import * as Crypto from "expo-crypto";
 import { create } from "zustand";
 
 type Quantities = Record<string, number>;
 
+export const WALK_IN_KEY = "walk-in";
+
 export const draftKeyOf = (customerId: string, orderId?: string) =>
-  orderId ?? `walkin:${customerId}`;
+  orderId ?? `customer:${customerId}`;
 
 type BillDraftState = {
-  draftKey: string | null; // "o1" for an order, "walkin:c3" for a walk-in bill
-  customerId: string | null;
+  draftKey: string | null; // order id, "customer:c3" or "walk-in"
+  customerId: string | null; // null for a walk-in
+  walkIn: Required<WalkIn>; // name and phone as typed
   order: DeliveryOrder | null; // the order as it was when he opened it
-  orderedQty: Quantities; // what the web order asked for (empty for walk-ins)
+  orderedQty: Quantities; // what the web order asked for (empty without an order)
   shown: string[]; // product ids visible on the bill screen
   quantities: Quantities; // what he is delivering now
   baseline: Quantities; // quantities when the screen opened, to detect real changes
@@ -25,6 +29,8 @@ type BillDraftState = {
     productIds: string[]; // everything that can be sold
     order: DeliveryOrder | null;
   }) => void;
+  startWalkIn: () => void;
+  setWalkIn: (change: Partial<WalkIn>) => void;
   addProduct: (productId: string) => void;
   removeProduct: (productId: string) => void;
   setQuantity: (productId: string, qty: number) => void;
@@ -37,6 +43,7 @@ type BillDraftState = {
 const blank = {
   draftKey: null,
   customerId: null,
+  walkIn: { name: "", phone: "" },
   order: null,
   orderedQty: {} as Quantities,
   shown: [] as string[],
@@ -64,12 +71,20 @@ export const useBillDraft = create<BillDraftState>()((set, get) => ({
       customerId,
       order,
       orderedQty: ordered,
-      // Order: its items only. Walk-in: all products.
+      // Order: its items only. Otherwise all products.
       shown: order ? Object.keys(ordered) : productIds,
       quantities: { ...ordered }, // prefilled from the order
       baseline: { ...ordered },
     });
   },
+
+  startWalkIn: () => {
+    if (get().draftKey !== WALK_IN_KEY)
+      set({ ...blank, draftKey: WALK_IN_KEY });
+  },
+
+  setWalkIn: (change) =>
+    set((s) => ({ walkIn: { ...s.walkIn, ...change }, clientRequestId: null })),
 
   addProduct: (productId) =>
     set((s) => ({
@@ -118,6 +133,7 @@ export const useBillDraft = create<BillDraftState>()((set, get) => ({
 // Nothing changed, so no "Discard?" question
 export function isDraftPristine(): boolean {
   const s = useBillDraft.getState();
+  if (s.walkIn.name.trim() || s.walkIn.phone) return false;
   const keys = new Set([
     ...Object.keys(s.quantities),
     ...Object.keys(s.baseline),

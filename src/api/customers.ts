@@ -1,34 +1,11 @@
 // src/api/customers.ts
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useQuery,
-} from "@tanstack/react-query";
-import type {
-  CustomerFilter,
-  CustomerPage,
-  CustomerProducts,
-} from "../types/catalog";
+import { useQuery } from "@tanstack/react-query";
+import type { CustomerProducts, Product } from "../types/catalog";
 import { api } from "./client";
 
-// 30 per page; search and sort happen on the server
-export function useCustomerList(search: string, filter: CustomerFilter) {
-  return useInfiniteQuery({
-    queryKey: ["customers", "list", { search, filter }],
-    queryFn: async ({ pageParam, signal }) => {
-      const { data } = await api.get<CustomerPage>("/mobile/customers", {
-        params: { search: search || undefined, filter, page: pageParam },
-        signal,
-      });
-      return data;
-    },
-    initialPageParam: 1,
-    getNextPageParam: ({ pagination: { page, totalPages } }) =>
-      page < totalPages ? page + 1 : undefined,
-    // Keep old rows while a new search loads
-    placeholderData: keepPreviousData,
-  });
-}
+// "BOX" -> "box", to read as "₹10 / box"
+const withUnits = (products: Product[]) =>
+  products.map((p) => ({ ...p, unit: p.unit.toLowerCase() }));
 
 // One customer: dues, and products at their price
 export function useCustomerProducts(customerId: string | null | undefined) {
@@ -39,15 +16,23 @@ export function useCustomerProducts(customerId: string | null | undefined) {
         `/mobile/customers/${customerId}/products`,
         { signal }
       );
-      return {
-        ...data,
-        // "BOX" -> "box", to read as "₹10 / box"
-        products: data.products.map((p) => ({
-          ...p,
-          unit: p.unit.toLowerCase(),
-        })),
-      };
+      return { ...data, products: withUnits(data.products) };
     },
     enabled: !!customerId,
+  });
+}
+
+// Products at the usual price, for walk-in bills
+export function useProducts({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["products"],
+    queryFn: async ({ signal }) => {
+      const { data } = await api.get<{ products: Product[] }>(
+        "/mobile/products",
+        { signal }
+      );
+      return withUnits(data.products);
+    },
+    enabled,
   });
 }

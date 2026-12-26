@@ -2,7 +2,7 @@ import { Tabs } from "expo-router";
 import { usePendingDeliveries } from "../../api/orders";
 import { useOrderAlerts } from "../../api/push";
 import { FloatingTabBar } from "../../components/ui/FloatingTabBar";
-import { House, Receipt, Truck, Users } from "../../components/ui/icons";
+import { House, Receipt, Truck } from "../../components/ui/icons";
 import { useAuth } from "../../stores/auth";
 
 export default function TabsLayout() {
@@ -21,13 +21,6 @@ export default function TabsLayout() {
         options={{
           title: "Home",
           tabBarIcon: ({ color }) => <House size={22} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="customers"
-        options={{
-          title: "Customers",
-          tabBarIcon: ({ color }) => <Users size={22} color={color} />,
         }}
       />
       <Tabs.Screen

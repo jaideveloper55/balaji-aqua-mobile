@@ -14,6 +14,7 @@ import { LoadError } from "../../components/ui/LoadError";
 import { ScreenHeader } from "../../components/ui/ScreenHeader";
 import { SummaryRow } from "../../components/ui/SummaryRow";
 import { BUSINESS_NAME } from "../../lib/company";
+import { formatDay } from "../../lib/dueDate";
 import { formatDateTime, formatINR } from "../../lib/format";
 import { buildReceiptText } from "../../lib/receiptText";
 import { shadows } from "../../lib/shadows";
@@ -152,6 +153,12 @@ export default function ReceiptScreen() {
               bold
             />
           )}
+
+          {!receipt.cancelled &&
+            receipt.balanceAfter > 0 &&
+            receipt.dueDate && (
+              <SummaryRow label="Pay by" value={formatDay(receipt.dueDate)} />
+            )}
 
           {!receipt.cancelled &&
             receipt.jars &&

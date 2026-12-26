@@ -36,6 +36,7 @@ export default function RootLayout() {
           </Stack.Protected>
           <Stack.Protected guard={signedIn}>
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="bill/new" />
             <Stack.Screen name="bill/[customerId]" />
             <Stack.Screen name="payment" />
             <Stack.Screen name="receipt/[billId]" />

@@ -15,7 +15,7 @@ export const useCustomers = create<CustomersState>()((set) => ({
   // Set (not add) the new dues and jars from the receipt
   applyReceipt: (receipt) =>
     set((s) => {
-      const customer = s.byId[receipt.customerId];
+      const customer = receipt.customerId && s.byId[receipt.customerId];
       if (!customer) return s;
       return {
         byId: {

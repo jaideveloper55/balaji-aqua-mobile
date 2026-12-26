@@ -81,7 +81,7 @@ export default function HomeScreen() {
 
   const startNewBill = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push("/customers");
+    router.push("/bill/new");
   };
 
   const signOut = async () => {
