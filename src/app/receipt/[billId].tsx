@@ -8,10 +8,11 @@ import { useBill } from "../../api/bills";
 import {
   ReceiptActions,
   ReceiptSkeleton,
-  SavedHeader,
 } from "../../components/bills/ReceiptParts";
+import { Confetti } from "../../components/ui/Confetti";
 import { LoadError } from "../../components/ui/LoadError";
 import { ScreenHeader } from "../../components/ui/ScreenHeader";
+import { SuccessHeader } from "../../components/ui/SuccessHeader";
 import { SummaryRow } from "../../components/ui/SummaryRow";
 import { BUSINESS_NAME } from "../../lib/company";
 import { formatDay } from "../../lib/dueDate";
@@ -77,7 +78,7 @@ export default function ReceiptScreen() {
       >
         {/* Only right after saving */}
         {!viewing && (
-          <SavedHeader title="Bill saved" subtitle={receipt.invoiceNo} />
+          <SuccessHeader title="Bill saved" subtitle={receipt.invoiceNo} />
         )}
 
         {/* The bill */}
@@ -180,6 +181,8 @@ export default function ReceiptScreen() {
           onDone={viewing ? undefined : () => router.back()}
         />
       )}
+
+      {!viewing && !receipt.cancelled && <Confetti />}
     </SafeAreaView>
   );
 }

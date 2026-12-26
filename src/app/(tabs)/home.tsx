@@ -28,7 +28,7 @@ import { LoadError } from "../../components/ui/LoadError";
 import { PressableScale } from "../../components/ui/PressableScale";
 import { Shimmer } from "../../components/ui/Shimmer";
 import { StaleNotice } from "../../components/ui/StaleNotice";
-import { ChevronRight, Plus, Truck } from "../../components/ui/icons";
+import { ChevronRight, ClipboardList, Plus, Truck } from "../../components/ui/icons";
 import { colors } from "../../lib/colors";
 import { dayEntries, summarizeDay } from "../../lib/dayStats";
 import { shadows } from "../../lib/shadows";
@@ -82,6 +82,11 @@ export default function HomeScreen() {
   const startNewBill = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push("/bill/new");
+  };
+
+  const takeOrder = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    router.push("/order/new");
   };
 
   const signOut = async () => {
@@ -182,14 +187,27 @@ export default function HomeScreen() {
                 </Text>
               )}
               <Text className="text-sm text-slate-600">
-                Orders from the office
+                {officeUser ? "All delivery orders" : "Orders from the office"}
               </Text>
             </View>
             <ChevronRight size={18} color={colors.faint} />
           </Pressable>
 
-          {/* Main action */}
-          <View className="mb-8">
+          {/* Main actions */}
+          <View className="mb-8 gap-3">
+            {officeUser && (
+              <PressableScale
+                onPress={takeOrder}
+                accessibilityRole="button"
+                accessibilityLabel="Take a delivery order"
+                scaleTo={0.97}
+                style={[shadows.card, { borderRadius: 18 }]}
+                className="h-16 flex-row items-center justify-center gap-3 rounded-[18px] bg-brand-600"
+              >
+                <ClipboardList size={22} color={colors.white} />
+                <Text className="text-lg font-bold text-white">Take Order</Text>
+              </PressableScale>
+            )}
             <PressableScale
               onPress={startNewBill}
               accessibilityRole="button"

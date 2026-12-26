@@ -12,13 +12,19 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MAX_DAYS = 365;
 
 type Props = {
+  title?: string;
   value: string; // "YYYY-MM-DD"
   onPick: (day: string) => void;
   onClose: () => void;
 };
 
 // Shown only while open, so it always starts at the chosen month
-export function DatePickerSheet({ value, onPick, onClose }: Props) {
+export function DatePickerSheet({
+  title = "Payment due by",
+  value,
+  onPick,
+  onClose,
+}: Props) {
   const insets = useSafeAreaInsets();
   const [month, setMonth] = useState(() => {
     const d = dateOf(value);
@@ -60,7 +66,7 @@ export function DatePickerSheet({ value, onPick, onClose }: Props) {
         <View className="mb-3 h-1.5 w-12 self-center rounded-full bg-slate-300" />
         <View className="mb-2 flex-row items-center justify-between">
           <Text className="text-xl font-bold text-slate-900">
-            Payment due by
+            {title}
           </Text>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
             <Text className="text-base font-semibold text-brand-600">

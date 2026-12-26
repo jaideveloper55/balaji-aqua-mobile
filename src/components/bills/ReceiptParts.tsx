@@ -4,29 +4,8 @@ import { colors } from "../../lib/colors";
 import { shadows } from "../../lib/shadows";
 import { BottomBar } from "../ui/BottomBar";
 import { Button } from "../ui/Button";
-import { Check, MessageCircle } from "../ui/icons";
 import { Shimmer } from "../ui/Shimmer";
-
-// The big green tick, only right after saving
-export function SavedHeader({
-  title,
-  subtitle,
-}: {
-  title: string;
-  subtitle: string;
-}) {
-  return (
-    <View className="mb-5 items-center" accessibilityLiveRegion="polite">
-      <View className="mb-3 h-16 w-16 items-center justify-center rounded-full bg-green-100">
-        <View className="h-10 w-10 items-center justify-center rounded-full bg-green-700">
-          <Check size={24} color={colors.white} strokeWidth={3} />
-        </View>
-      </View>
-      <Text className="text-2xl font-bold text-slate-900">{title}</Text>
-      <Text className="mt-0.5 text-base text-slate-600">{subtitle}</Text>
-    </View>
-  );
-}
+import { WhatsAppIcon } from "../ui/WhatsAppIcon";
 
 export function ReceiptSkeleton() {
   return (
@@ -65,7 +44,7 @@ export function ReceiptActions({
     const to = phone ? `91${phone}` : "";
     try {
       await Linking.openURL(
-        `https://wa.me/${to}?text=${encodeURIComponent(text)}`
+        `https://wa.me/${to}?text=${encodeURIComponent(text)}`,
       );
     } catch {
       Alert.alert("Can't open WhatsApp", "Use the Share button instead.");
@@ -85,7 +64,7 @@ export function ReceiptActions({
         accessibilityLabel={`Send the receipt to ${customerName} on WhatsApp`}
         className="h-14 flex-row items-center justify-center gap-2 rounded-2xl bg-emerald-700 active:bg-emerald-800"
       >
-        <MessageCircle size={22} color={colors.white} />
+        <WhatsAppIcon size={24} color={colors.white} />
         <Text className="text-lg font-semibold text-white">
           Send on WhatsApp
         </Text>

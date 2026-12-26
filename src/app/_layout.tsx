@@ -38,6 +38,11 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="bill/new" />
             <Stack.Screen name="bill/[customerId]" />
+            {/* No swipe back: Back goes one step back in the form */}
+            <Stack.Screen
+              name="order/new"
+              options={{ gestureEnabled: false }}
+            />
             <Stack.Screen name="payment" />
             <Stack.Screen name="receipt/[billId]" />
             <Stack.Screen name="collect/[customerId]" />

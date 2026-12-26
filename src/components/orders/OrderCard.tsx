@@ -4,12 +4,15 @@ import { Pressable, Text, View } from "react-native";
 import { colors } from "../../lib/colors";
 import { formatDateTime, formatINR } from "../../lib/format";
 import { shadows } from "../../lib/shadows";
+import { deliveryDayText } from "../../lib/deliverySlots";
+import { addDays } from "../../lib/dueDate";
 import type { DeliveryOrder } from "../../types/orders";
-import { Check, Phone } from "../ui/icons";
+import { Avatar } from "../ui/Avatar";
+import { Check, ChevronDown, Phone, UserPlus } from "../ui/icons";
 
 type Props = {
   order: DeliveryOrder;
-  showAssignee: boolean; // office roles see everyone's orders
+  onAssign?: (order: DeliveryOrder) => void; // office roles only
   onCall: (phone: string) => void;
   onStart: (order: DeliveryOrder) => void;
   onFailed: (order: DeliveryOrder) => void;
@@ -21,6 +24,9 @@ const shortDay = (day: string) =>
     day: "numeric",
     month: "short",
   });
+
+// Booked for a later day
+const upcoming = (order: DeliveryOrder) => order.deliveryDate > addDays(0);
 
 function StatusPill({ order }: { order: DeliveryOrder }) {
   if (order.status === "DELIVERED") {
@@ -45,21 +51,65 @@ function StatusPill({ order }: { order: DeliveryOrder }) {
   return (
     <View className="rounded-full bg-brand-50 px-3 py-1">
       <Text className="text-sm font-semibold text-brand-700">
+        {upcoming(order) ? `${deliveryDayText(order.deliveryDate)} · ` : ""}
         {order.slot ?? "Any time"}
       </Text>
     </View>
   );
 }
 
+// Who delivers it. Amber until someone is picked.
+function AssigneeButton({
+  order,
+  onPress,
+}: {
+  order: DeliveryOrder;
+  onPress: () => void;
+}) {
+  const name = order.assignedTo?.name;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={
+        name
+          ? `Delivery person ${name}. Change`
+          : `Assign a delivery person for ${order.customer.name}`
+      }
+      className={`mt-3 min-h-14 flex-row items-center rounded-2xl border px-3 py-2 ${
+        name
+          ? "border-slate-200 bg-slate-50 active:bg-slate-100"
+          : "border-amber-300 bg-amber-50 active:bg-amber-100"
+      }`}
+    >
+      {name ? (
+        <Avatar name={name} size="small" />
+      ) : (
+        <UserPlus size={22} color={colors.credit} />
+      )}
+      <Text
+        numberOfLines={1}
+        className={`ml-3 flex-1 text-base font-semibold ${
+          name ? "text-slate-900" : "text-amber-800"
+        }`}
+      >
+        {name ?? "Assign delivery person"}
+      </Text>
+      <ChevronDown size={18} color={name ? colors.muted : colors.credit} />
+    </Pressable>
+  );
+}
+
 export const OrderCard = memo(function OrderCard({
   order,
-  showAssignee,
+  onAssign,
   onCall,
   onStart,
   onFailed,
 }: Props) {
   const { customer, bill, failedAttempt } = order;
   const delivered = order.status === "DELIVERED";
+  const later = !delivered && upcoming(order);
 
   return (
     <View style={shadows.card} className="rounded-2xl bg-white p-4">
@@ -77,13 +127,11 @@ export const OrderCard = memo(function OrderCard({
         {customer.area ? `${customer.area} · ` : ""}
         {order.orderNo}
       </Text>
-      {showAssignee && (
+      {onAssign && delivered && order.assignedTo ? (
         <Text className="mt-0.5 text-sm text-slate-600" numberOfLines={1}>
-          {order.assignedTo
-            ? `Delivery: ${order.assignedTo.name}`
-            : "Not assigned yet"}
+          Delivery: {order.assignedTo.name}
         </Text>
-      )}
+      ) : null}
 
       {/* Show every item, he loads from this */}
       <View className="mt-3 gap-1">
@@ -113,6 +161,10 @@ export const OrderCard = memo(function OrderCard({
         </View>
       )}
 
+      {onAssign && !delivered && (
+        <AssigneeButton order={order} onPress={() => onAssign(order)} />
+      )}
+
       <View className="mt-4 flex-row items-center gap-3">
         <Pressable
           onPress={() => onCall(customer.phone)}
@@ -130,6 +182,10 @@ export const OrderCard = memo(function OrderCard({
           >
             {bill ? `${bill.invoiceNo} · ${formatINR(bill.amount)}` : "Billed"}
           </Text>
+        ) : later ? (
+          <Text className="flex-1 text-base text-slate-600">
+            For {deliveryDayText(order.deliveryDate)}
+          </Text>
         ) : (
           <Pressable
             onPress={() => onStart(order)}
@@ -143,7 +199,7 @@ export const OrderCard = memo(function OrderCard({
           </Pressable>
         )}
       </View>
-      {!delivered && (
+      {!delivered && !later && (
         <Pressable
           onPress={() => onFailed(order)}
           accessibilityRole="button"

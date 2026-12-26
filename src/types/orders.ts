@@ -31,6 +31,33 @@ export type DeliveryOrderPage = {
   pagination: { page: number; totalPages: number };
 };
 
+export type DeliveryBoy = { id: string; name: string; phone: string | null };
+
+// GET /delivery-orders/options (products at the customer's rates)
+export type OrderOptions = {
+  boys: DeliveryBoy[];
+  products: {
+    id: string;
+    name: string;
+    unit: string;
+    basePrice: number;
+    unitPrice: number;
+    stock: number; // not already held by other orders
+  }[];
+};
+
+// POST /delivery-orders. The server sets prices and the usual route.
+export type CreateOrderRequest = {
+  clientRequestId: string; // unique per order; the server uses it to reject duplicates
+  customerId: string;
+  items: { productId: string; quantity: number }[];
+  deliveryDate: string; // YYYY-MM-DD
+  slotFrom?: string; // "10:00"; both left out = any time
+  slotTo?: string;
+  assignedToId?: string; // left out = assign later
+  note?: string;
+};
+
 // GET /delivery-orders/stats
 export type DeliveryStats = {
   today: { pending: number };

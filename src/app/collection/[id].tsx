@@ -8,10 +8,10 @@ import { useCollection } from "../../api/collections";
 import {
   ReceiptActions,
   ReceiptSkeleton,
-  SavedHeader,
 } from "../../components/bills/ReceiptParts";
 import { LoadError } from "../../components/ui/LoadError";
 import { ScreenHeader } from "../../components/ui/ScreenHeader";
+import { SuccessHeader } from "../../components/ui/SuccessHeader";
 import { SummaryRow } from "../../components/ui/SummaryRow";
 import { BUSINESS_NAME } from "../../lib/company";
 import { formatDateTime, formatINR, jarCount } from "../../lib/format";
@@ -53,7 +53,9 @@ export default function CollectionScreen() {
         contentContainerClassName="px-5 pb-6 pt-2"
         showsVerticalScrollIndicator={false}
       >
-        {!viewing && <SavedHeader title="Saved" subtitle={data.customerName} />}
+        {!viewing && (
+          <SuccessHeader title="Saved" subtitle={data.customerName} />
+        )}
 
         <View style={shadows.card} className="rounded-2xl bg-white p-4">
           <Text className="text-lg font-bold text-slate-900">
