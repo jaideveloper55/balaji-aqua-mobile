@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "545339961905",
+    "project_id": "balaji-aqua-cb99d",
+    "storage_bucket": "balaji-aqua-cb99d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:545339961905:android:43ca83b3c80f8be8b25b10",
+        "android_client_info": {
+          "package_name": "com.jai_55.balajiaquamobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCFGDyhm_2h7kxtw3Nie2Za14zaNuS36C4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
